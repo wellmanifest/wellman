@@ -38,7 +38,8 @@
     "verify": {"$ref": "#/$defs/verify"},
     "rollback": {"$ref": "#/$defs/rollback"},
     "secrets": {"$ref": "#/$defs/secrets"},
-    "receipt": {"$ref": "#/$defs/receipt"}
+    "receipt": {"$ref": "#/$defs/receipt"},
+    "automation": {"$ref": "#/$defs/automation"}
   },
   "$defs": {
     "stableId": {
@@ -285,6 +286,59 @@
         "onFailure": {"const": "needs_human"},
         "dnsBoundary": {"const": "human-only"}
       }
+    },
+    "automationTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nodeRef", "runtime", "bindingRef"],
+      "properties": {
+        "nodeRef": {"$ref": "#/$defs/stableId"},
+        "runtime": {"enum": ["systemd", "docker-compose", "plesk", "edge-slot", "kubernetes"]},
+        "bindingRef": {"$ref": "#/$defs/stableId"}
+      }
+    },
+    "automationGuards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxLoadRatio", "minFreeDiskBytes", "rollbackOnHealthFail"],
+      "properties": {
+        "maxLoadRatio": {"type": "number", "minimum": 0.5, "maximum": 4.0},
+        "minFreeDiskBytes": {"type": "integer", "minimum": 104857600},
+        "rollbackOnHealthFail": {"const": true}
+      }
+    },
+    "automation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "trigger", "requireValidatorAttestation", "driftPolicy", "fleetTargets", "guards"],
+      "properties": {
+        "mode": {"enum": ["manual", "auto-update-pull", "auto-deploy-push"]},
+        "trigger": {"enum": ["manual", "validator-merge-receipt", "schedule"]},
+        "requireValidatorAttestation": {"type": "boolean"},
+        "scheduleSeconds": {"type": "integer", "minimum": 60, "maximum": 86400},
+        "driftPolicy": {"enum": ["alert", "reconcile"]},
+        "fleetTargets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/automationTarget"}
+        },
+        "guards": {"$ref": "#/$defs/automationGuards"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"mode": {"enum": ["auto-update-pull", "auto-deploy-push"]}}, "required": ["mode"]},
+          "then": {
+            "properties": {
+              "requireValidatorAttestation": {"const": true},
+              "trigger": {"enum": ["validator-merge-receipt", "schedule"]}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"trigger": {"const": "schedule"}}, "required": ["trigger"]},
+          "then": {"required": ["scheduleSeconds"]}
+        }
+      ]
     },
     "secretReference": {
       "type": "object",

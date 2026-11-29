@@ -74,9 +74,20 @@ def inspect_deployment(root: Path, binding_ref: Optional[str] = None, binding_fi
     definition, findings = _inspect_descriptor(root)
     status = "unchecked"
     target = None
+    automation_posture = {"declared": False, "mode": "manual"}
     if definition is not None:
         target = definition["target"]
         status = "declared"
+        auto = definition.get("automation")
+        if isinstance(auto, dict):
+            automation_posture = {
+                "declared": True,
+                "mode": auto["mode"],
+                "trigger": auto["trigger"],
+                "requireValidatorAttestation": auto["requireValidatorAttestation"],
+                "driftPolicy": auto["driftPolicy"],
+                "targetCount": len(auto.get("fleetTargets") or []),
+            }
         if binding_ref is not None or binding_file is not None:
             if binding_ref != target["bindingRef"] or binding_file is None:
                 status = "reference_mismatch"
@@ -93,7 +104,8 @@ def inspect_deployment(root: Path, binding_ref: Optional[str] = None, binding_fi
                 findings.append(Finding("GOV-DEPLOYMENT-BINDING-UNVERIFIED", f"Trusted inventory comparison returned {status}.",
                                         remediation="Resolve the declared logical target through the owning executor and compare the exact versioned bytes."))
     return {"standard": "wellmanifest/deployment", "valid": not findings,
-            "target": target, "binding_status": status, "runtime_enforcement": "not_checked",
+            "target": target, "binding_status": status, "automation": automation_posture,
+            "runtime_enforcement": "not_checked",
             "deployment_authorized": False, "findings": [f.to_dict() for f in findings]}
 
 

@@ -219,6 +219,29 @@ def add_parser(subparsers):
     parser.add_argument("--dry-run", action="store_true", help="Check admission without creating scratch or running the command")
     parser.add_argument("argv", nargs=argparse.REMAINDER)
     parser.set_defaults(func=run)
+    check = subparsers.add_parser("refactor-check", help="Preflight a module split or domain extraction (read-only)")
+    check.add_argument("--root", "-r", default=".")
+    check.add_argument("--package", help="Python package directory relative to --root (default: the root directory name)")
+    check.add_argument("--base", help="Trusted base ref/SHA for paired-test admission")
+    check.add_argument("--extract-glob", action="append", default=[], help="Root-relative module glob to analyze for extraction")
+    check.add_argument("--max-lines", type=int, default=500)
+    check.add_argument("--warn-lines", type=int, default=450)
+    check.add_argument("--require-paired-tests", action="store_true")
+    check.add_argument("--json", action="store_true")
+    check.set_defaults(func=refactor_check)
+
+
+def refactor_check(args):
+    from wellman.refactor_preflight import render_text, run_refactor_preflight
+    try:
+        report = run_refactor_preflight(
+            safe_path(args.root), package=args.package, base=args.base, extract_globs=args.extract_glob,
+            max_lines=args.max_lines, warn_lines=args.warn_lines, require_paired_tests=args.require_paired_tests)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        print(f"GOV-REFACTOR-001: {error if isinstance(error, ValueError) else type(error).__name__}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2) if args.json else render_text(report))
+    return 0 if report["ok"] else 1
 
 
 def run(args):

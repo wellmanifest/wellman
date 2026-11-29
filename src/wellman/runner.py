@@ -694,6 +694,22 @@ class ConformanceRunner:
     def check_modularity(self) -> List[Finding]:
         """Validate wellmanifest/modularity boundary contract when present."""
         findings: List[Finding] = []
+        workspace = next((p for p in (self.root / ".governance" / "modularity.json",
+                                      self.root / "modularity.workspace.v1.json") if p.is_file()), None)
+        if workspace is not None:
+            from wellman.refactor_preflight import validate_workspace_v1
+            relative = str(workspace.relative_to(self.root))
+            try:
+                document = json.loads(workspace.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as error:
+                document, findings = None, [Finding(
+                    code="GOV-MODULARITY-INVALID", message=f"Cannot read '{relative}': {error}",
+                    severity="ERROR", path=relative,
+                    remediation="Provide a valid subactor.modularity/workspace/v1 JSON document.")]
+            for code, message, location in (validate_workspace_v1(document, self.root) if document is not None else ()):
+                findings.append(Finding(
+                    code=code, message=f"{relative}: {message}", severity="ERROR", path=relative,
+                    remediation=f"Fix '{location or relative}' per wellmanifest/modularity (layers, single-exporter, single-writer, acyclic links)."))
         candidates = [
             self.root / "modularity.dsl",
             self.root / ".governance" / "modularity.dsl",

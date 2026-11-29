@@ -9,8 +9,8 @@ from wellman.deployment_check import inspect_deployment, main
 
 def examples():
     raw = resources.files("wellman.schemas").joinpath("deployment.schema.json").read_bytes()
-    # wellmanifest/deployment 8f19c0c, schemas/deployment.schema.json
-    assert hashlib.sha256(raw).hexdigest() == "8f2a555b9465057df83c0e58a0bb611e4bc6593010966fb0b4cf28460105c136"
+    # wellmanifest/deployment 4b514d7, schemas/deployment.schema.json
+    assert hashlib.sha256(raw).hexdigest() == "1b0c55e4288c21bb6fb21ae686204d274d01fe25dccc68a2b643c42f51f5d80e"
     return json.loads(raw)["examples"]
 
 
@@ -54,3 +54,37 @@ def test_partial_binding_and_nonmonotonic_canary_are_reported(tmp_path):
     definition["strategy"].update(type="canary", stages=[40, 5, 100])
     path.write_text(json.dumps(definition))
     assert inspect_deployment(tmp_path)["findings"][0]["code"] == "GOV-DEPLOYMENT-CANARY-STAGES"
+
+
+def test_automation_policy_posture_and_validator_guard(tmp_path):
+    pytest.importorskip("jsonschema")
+    path = tmp_path / "deployment.json"
+    definition = examples()[0]
+    definition["automation"] = {
+        "mode": "auto-update-pull",
+        "trigger": "validator-merge-receipt",
+        "requireValidatorAttestation": True,
+        "driftPolicy": "reconcile",
+        "fleetTargets": [
+            {"nodeRef": "nvidia-212", "runtime": "systemd", "bindingRef": "binding:oqllm-nvidia"},
+            {"nodeRef": "orin-13", "runtime": "systemd", "bindingRef": "binding:oqllm-orin"},
+        ],
+        "guards": {"maxLoadRatio": 2.0, "minFreeDiskBytes": 1073741824, "rollbackOnHealthFail": True},
+    }
+    path.write_text(json.dumps(definition))
+    report = inspect_deployment(tmp_path)
+    assert report["valid"] is True
+    assert report["automation"] == {
+        "declared": True,
+        "mode": "auto-update-pull",
+        "trigger": "validator-merge-receipt",
+        "requireValidatorAttestation": True,
+        "driftPolicy": "reconcile",
+        "targetCount": 2,
+    }
+    # Auto mode without Validator attestation MUST be rejected fail-closed.
+    definition["automation"]["requireValidatorAttestation"] = False
+    path.write_text(json.dumps(definition))
+    bad = inspect_deployment(tmp_path)
+    assert bad["valid"] is False
+    assert bad["findings"][0]["code"] == "GOV-DEPLOYMENT-CONTRACT-INVALID"

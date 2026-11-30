@@ -374,7 +374,7 @@ def test_llm_dsl_poa_anonym_and_symlink_refusal(tmp_path: Path) -> None:
     _write_json(
         poa_path,
         {
-            "schema": "poa.process/v1",
+            "schema": "wellmanifest.poa/v1",
             "process_id": "deploy-verify",
             "steps": [
                 {"id": "step-1", "action": "inspect", "depends_on": []},
@@ -387,7 +387,7 @@ def test_llm_dsl_poa_anonym_and_symlink_refusal(tmp_path: Path) -> None:
     _write_json(
         poa_path,
         {
-            "schema": "poa.process/v1",
+            "schema": "wellmanifest.poa/v1",
             "process_id": "deploy-verify",
             "steps": [
                 {"id": "step-1", "action": "inspect", "depends_on": ["step-2"]},
@@ -496,3 +496,75 @@ def test_authority_lifecycle_accepts_new_project_change_lease_phases(tmp_path: P
         },
     )
     assert ConformanceRunner(tmp_path).run_standard("wellmanifest/authority-lifecycle") == []
+
+
+@pytest.fixture
+def canonical_poa():
+    return {
+        "schema": "poa.process/v1",
+        "process_ref": "poa://example.test/process/check/v1",
+        "title": "Inspect current configuration",
+        "owner": "service:test",
+        "input_schema_ref": "schema://example.test/config/v1",
+        "output_schema_ref": "schema://example.test/result/v1",
+        "policy_refs": ["policy://example.test/read/v1"],
+        "steps": [{
+            "id": "check",
+            "capability_ref": "capability://example.test/config/check/v1",
+            "kind": "query",
+            "effects": ["read_data"],
+            "depends_on": [],
+            "requires_approval": False,
+            "timeout_seconds": 5,
+            "max_attempts": 1,
+            "idempotency": "read_only",
+            "verification": [{
+                "capability_ref": "capability://example.test/result/read/v1",
+                "expectation_schema_ref": "schema://example.test/result/v1",
+            }],
+        }],
+    }
+
+
+def test_canonical_poa_query_and_approved_command(tmp_path, canonical_poa):
+    from wellman.validator import get_schemas_dir
+    # wellmanifest/poa standard/poa-process.schema.v1.json (byte-for-byte).
+    schema = get_schemas_dir() / "poa-process.schema.v1.json"
+    assert hashlib.sha256(schema.read_bytes()).hexdigest() == "9222fbe9aded60df6d3c0b39b7a4a89b8ad627f122349e909fdfba44047669ab"
+    path = tmp_path / ".governance/poa.json"
+    _write_json(path, canonical_poa)
+    runner = ConformanceRunner(tmp_path)
+    assert runner.run_standard("wellmanifest/poa") == []
+    step = dict(canonical_poa["steps"][0], id="publish", kind="command", depends_on=["check"],
+                effects=["external_write"], idempotency="required", requires_approval=True)
+    canonical_poa["steps"].append(step)
+    _write_json(path, canonical_poa)
+    assert runner.run_standard("wellmanifest/poa") == []
+
+
+@pytest.mark.parametrize(("change", "code"), [
+    ({"effects": ["local_write"]}, "GOV-POA-INVALID"),
+    ({"idempotency": "required"}, "GOV-POA-INVALID"),
+    ({"effects": ["remote_session"]}, "GOV-POA-INVALID"),
+    ({"kind": "command", "effects": ["external_write"], "idempotency": "required"}, "GOV-POA-INVALID"),
+    ({"capability_ref": "capability://example.test/result/../v1"}, "GOV-POA-INVALID"),
+    ({"requires_approval": 1}, "GOV-POA-INVALID"),
+    ({"timeout_seconds": True}, "GOV-POA-INVALID"),
+    ({"verification": []}, "GOV-POA-INVALID"),
+    ({"operation": "inspect"}, "GOV-POA-INVALID"),
+    ({"depends_on": ["missing"]}, "GOV-POA-DAG"),
+    ({"depends_on": ["check"]}, "GOV-POA-DAG"),
+])
+def test_canonical_poa_rejects_invalid_step(tmp_path, canonical_poa, change, code):
+    canonical_poa["steps"][0].update(change)
+    _write_json(tmp_path / "poa-process.json", canonical_poa)
+    assert code in [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")]
+
+
+def test_canonical_poa_does_not_fall_back_to_legacy_aliases(tmp_path, canonical_poa):
+    path = tmp_path / "poa-process.json"
+    canonical_poa["process_id"] = "old-id"
+    _write_json(path, canonical_poa)
+    assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")] == ["GOV-POA-INVALID"]
+    _write_json(path, {"schema": "poa.process/v1", "id": "old", "steps": [{"id": "a", "action": "read"}]})
+    assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")] == ["GOV-POA-INVALID"]

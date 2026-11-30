@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.23.4] - 2026-11-30
+
+### Fixed
+- Report the installed wheel version when a consumer has its own VERSION file [ticket-132].
+- Validate canonical POA process declarations and retain action-list validation for legacy descriptors [ticket-131].
+
 ## [0.23.3] - 2026-11-21
 
 ### Added

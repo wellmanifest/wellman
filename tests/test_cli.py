@@ -193,11 +193,27 @@ def test_aggregate_check_cannot_pass_missing_declared_document(docs_delivery, ca
     assert result["findings"][0]["code"] == "DOCS-DELIVERY-001"
 
 
+@pytest.mark.parametrize("target", ["vendor", "src"])
+def test_wheel_version_inside_consumer_project(tmp_path, monkeypatch, target):
+    import wellman
+
+    (tmp_path / "VERSION").write_text("9.8.7")
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "consumer"\n')
+    install = tmp_path / target
+    info = install / "wellman-1.2.3.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: wellman\nVersion: 1.2.3\n")
+    (info / "WHEEL").write_text("Wheel-Version: 1.0\n")
+    monkeypatch.setattr(wellman, "__file__", str(install / "wellman" / "__init__.py"))
+
+    assert wellman._resolve_version() == "1.2.3"
+
+
 def test_cli_version(capsys):
     expected_version = (
         Path(__file__).resolve().parents[1] / "VERSION"
     ).read_text(encoding="utf-8").strip()
-    assert __version__ == expected_version == "0.23.3"
+    assert __version__ == expected_version == "0.23.4"
     ret = main(["--version"])
     assert ret == 0
     captured = capsys.readouterr()

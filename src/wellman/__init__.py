@@ -6,12 +6,19 @@ for all Wellmanifest standards.
 
 from __future__ import annotations
 
+from importlib.metadata import distributions as _distributions
 from importlib.metadata import version as _get_version
 from pathlib import Path as _Path
 
 
 def _resolve_version() -> str:
-    checkout_root = _Path(__file__).resolve().parents[2]
+    package_root = _Path(__file__).resolve().parent.parent
+    # A wheel can live inside another project's src or vendor directory.
+    for dist in _distributions(name="wellman", path=[str(package_root)]):
+        if dist.read_text("WHEEL") is not None:
+            return dist.version
+
+    checkout_root = package_root.parent
     version_file = checkout_root / "VERSION"
     if (checkout_root / "pyproject.toml").is_file() and version_file.is_file():
         version_text = version_file.read_text(encoding="utf-8").strip()
@@ -20,7 +27,7 @@ def _resolve_version() -> str:
     try:
         return _get_version("wellman")
     except Exception:
-        return "0.23.3"
+        return "0.23.4"
 
 
 __version__ = _resolve_version()

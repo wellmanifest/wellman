@@ -26,6 +26,7 @@ import re
 from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from wellman.poa_process import canonical_process_error
 from wellman.validator import Finding, calculate_sha256
 
 _MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -987,11 +988,20 @@ def check_poa(root: Path) -> List[Finding]:
         if load_err is not None or doc is None:
             findings.append(load_err)  # type: ignore[arg-type]
             continue
-        if doc.get("schema") not in {"poa.process/v1", "wellmanifest.poa/v1"}:
-            findings.append(_err("GOV-POA-INVALID", f"{rel} must declare schema 'poa.process/v1' or 'wellmanifest.poa/v1'.", rel, "Set canonical POA schema."))
-        proc_id = doc.get("process_id") or doc.get("id")
-        if not isinstance(proc_id, str) or not proc_id.strip():
-            findings.append(_err("GOV-POA-INVALID", f"{rel} must declare non-empty 'process_id' or 'id'.", rel, "Set process_id."))
+        canonical = doc.get("schema") == "poa.process/v1"
+        if canonical:
+            error = canonical_process_error(doc)
+            if error:
+                findings.append(_err("GOV-POA-INVALID", error, rel,
+                                     "Use the canonical POA process contract. For legacy action lists, declare wellmanifest.poa/v1."))
+                continue
+        elif doc.get("schema") == "wellmanifest.poa/v1":
+            proc_id = doc.get("process_id") or doc.get("id")
+            if not isinstance(proc_id, str) or not proc_id.strip():
+                findings.append(_err("GOV-POA-INVALID", f"{rel} must declare non-empty 'process_id' or 'id'.", rel, "Set process_id."))
+        else:
+            findings.append(_err("GOV-POA-INVALID", f"{rel} must declare schema 'poa.process/v1' or 'wellmanifest.poa/v1'.", rel, "Set the POA schema."))
+            continue
         steps = doc.get("steps")
         if not isinstance(steps, list) or not steps:
             findings.append(_err("GOV-POA-INVALID", f"{rel} must declare a non-empty 'steps' array.", rel, "Define deterministic POA steps."))
@@ -1005,7 +1015,7 @@ def check_poa(root: Path) -> List[Finding]:
             if sid in deps_map:
                 findings.append(_err("GOV-POA-STEP", f"Duplicate step id '{sid}' in {rel}.", rel, "Ensure unique step IDs."))
                 continue
-            if not isinstance(step.get("action") or step.get("operation"), str):
+            if not canonical and not isinstance(step.get("action") or step.get("operation"), str):
                 findings.append(_err("GOV-POA-STEP", f"Step '{sid}' in {rel} must declare 'action' or 'operation'.", rel, "Bind step action/operation."))
             raw_deps = step.get("depends_on", [])
             if not isinstance(raw_deps, list) or not all(isinstance(d, str) for d in raw_deps):

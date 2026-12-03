@@ -1,0 +1,78 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-136",
+  "summary": "Bump outdated dependencies and document dependency-updates standard",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-136/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "docs/README.md",
+    "docs/information/dependency-updates-standard.md",
+    "pyproject.toml"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "630338ab1bd965b532cc53c6026da78c8117e36a",
+    "targetBranch": "main",
+    "outcome": "Document wellmanifest/dependency-updates standard integration in docs/information/dependency-updates-standard.md and update outdated pyproject.toml optional dependency lower bounds via wellman deps sync.",
+    "nonGoals": [
+      "Do not add runtime dependencies to wellman core package",
+      "Do not modify validator, runner, or standards schema source modules under src/"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxAffectedComponents": 2,
+      "maxImplementationFiles": 5,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Publish docs/information/dependency-updates-standard.md (indexed in docs/README.md) and update optional dependency floors in pyproject.toml via wellman deps sync.",
+      "components": [
+        {
+          "name": "docs-and-dependency-manifests",
+          "paths": [
+            "docs/README.md",
+            "docs/information/dependency-updates-standard.md",
+            "pyproject.toml"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the documentation and pyproject.toml version floor bump commits."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONDONTWRITEBYTECODE=1 pytest -q tests/test_dependencies.py tests/test_runner.py",
+          "./project/governance-check.sh --base origin/main --actor ci",
+          "wellman check --root . --json"
+        ],
+        "evidence": "Dependency and runner tests pass, governance checks pass cleanly, and wellman check succeeds."
+      }
+    ]
+  }
+}

@@ -88,3 +88,33 @@ def test_automation_policy_posture_and_validator_guard(tmp_path):
     bad = inspect_deployment(tmp_path)
     assert bad["valid"] is False
     assert bad["findings"][0]["code"] == "GOV-DEPLOYMENT-CONTRACT-INVALID"
+
+
+def test_runner_auto_validates_deployment_json_when_present(tmp_path):
+    import subprocess
+    from wellman.runner import ConformanceRunner
+
+    pytest.importorskip("jsonschema")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".governance").mkdir()
+    (tmp_path / ".governance" / "manifest.json").write_text(
+        json.dumps({"schema": "wellmanifest.manifest/v1", "standard": {"id": "wellmanifest/new-project", "version": "0.20.92"}}),
+        encoding="utf-8",
+    )
+    definition = examples()[0]
+    definition["automation"] = {
+        "mode": "auto-update-pull",
+        "trigger": "validator-merge-receipt",
+        "requireValidatorAttestation": True,
+        "driftPolicy": "reconcile",
+        "fleetTargets": [{"nodeRef": "nvidia-212", "runtime": "systemd", "bindingRef": "binding:test"}],
+        "guards": {"maxLoadRatio": 2.0, "minFreeDiskBytes": 1073741824, "rollbackOnHealthFail": True},
+    }
+    (tmp_path / "deployment.json").write_text(json.dumps(definition), encoding="utf-8")
+    codes = [f.code for f in ConformanceRunner(tmp_path).run_all()]
+    assert "GOV-DEPLOYMENT-CONTRACT-INVALID" not in codes
+
+    definition["automation"]["requireValidatorAttestation"] = False
+    (tmp_path / "deployment.json").write_text(json.dumps(definition), encoding="utf-8")
+    bad_codes = [f.code for f in ConformanceRunner(tmp_path).run_all()]
+    assert "GOV-DEPLOYMENT-CONTRACT-INVALID" in bad_codes

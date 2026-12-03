@@ -693,6 +693,19 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
         requires=["wellmanifest/ssot"],
         docs_url="https://github.com/wellmanifest/brand",
     ),
+    "wellmanifest/dependency-updates": StandardPack(
+        id="wellmanifest/dependency-updates",
+        name="Autonomous Dependency & Standard Updates Standard",
+        owner="wellmanifest/dependency-updates",
+        description="Fail-closed dependency-update plan validation, ecosystem freshness audits, Dependabot-vs-ticket conflict detection, and governed worktree sync proposals",
+        minimum_level="S1",
+        execution_model="local-conformance",
+        owns=["dependency update plans", "dependency freshness audits", "governed upgrade proposals"],
+        excludes=["execution authority", "unverified auto-merge", "verified runtime conformance"],
+        requires=["wellmanifest/new-project", "wellmanifest/semver"],
+        schemas=["schemas/dependency-update-plan.schema.json"],
+        docs_url="https://github.com/wellmanifest/dependency-updates",
+    ),
 }
 
 # Standard profiles grouping multiple standard packs
@@ -823,6 +836,7 @@ def get_standard(standard_id: str) -> Optional[StandardPack]:
         "llm-account-tool": "wellmanifest/llm-account-tool",
         "gui": "wellmanifest/gui",
         "brand": "wellmanifest/brand",
+        "dependency-updates": "wellmanifest/dependency-updates",
     }
     normalized = aliases.get(standard_id, standard_id)
     return STANDARDS_CATALOG.get(normalized)

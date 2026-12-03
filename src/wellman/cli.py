@@ -779,7 +779,9 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", help="Sub-commands")
 
     from wellman.execution import add_parser as add_execution_parser
+    from wellman.dependencies import add_fleet_deps_parser, add_parser as add_deps_parser
     add_execution_parser(subparsers)
+    add_deps_parser(subparsers)
 
     # check
     p_check = subparsers.add_parser("check", help="Check standards compliance")
@@ -931,6 +933,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fleet_check.add_argument("--koru-exec", action="store_true", help="Alias for --auto-remediate")
     p_fleet_check.add_argument("--taskand-exec", action="store_true", help="Trigger autonomous Taskand execution for imported remediation tickets")
     p_fleet_check.set_defaults(func=cmd_fleet_check)
+    add_fleet_deps_parser(fleet_commands)
 
     # gate
     p_gate = subparsers.add_parser("gate", help="Run deterministic governance gate")

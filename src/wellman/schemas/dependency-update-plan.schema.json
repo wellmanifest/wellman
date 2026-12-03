@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wellmanifest:standard:dependency-update-plan:v1",
+  "$ref": "#/$defs/plan",
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "\\S"
+    },
+    "uri": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 2048
+    },
+    "pin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "digest"],
+      "properties": {
+        "kind": {"enum": ["git-sha1", "git-sha256", "sha256", "semver"]},
+        "digest": {"type": "string", "minLength": 1, "maxLength": 256}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "git-sha1"}}},
+          "then": {"properties": {"digest": {"pattern": "^[a-f0-9]{40}$"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "git-sha256"}}},
+          "then": {"properties": {"digest": {"pattern": "^[a-f0-9]{64}$"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "sha256"}}},
+          "then": {"properties": {"digest": {"pattern": "^[a-f0-9]{64}$"}}}
+        }
+      ]
+    },
+    "strings": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/text"}
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "pin"],
+      "properties": {
+        "version": {"$ref": "#/$defs/text"},
+        "pin": {"$ref": "#/$defs/pin"}
+      }
+    },
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "ecosystems", "operations"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uri"},
+        "revision": {"$ref": "#/$defs/pin"},
+        "ecosystems": {"$ref": "#/$defs/strings"},
+        "operations": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {"enum": ["discover", "resolve", "prepare", "verify"]}
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "adapters"],
+      "properties": {
+        "schema": {
+          "enum": [
+            "wellmanifest.incubator/dependency-adapters/v0",
+            "wellmanifest.dependency-adapters/v1"
+          ]
+        },
+        "adapters": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/adapter"}
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "subject",
+        "dependency",
+        "adapter",
+        "current",
+        "candidate",
+        "observation",
+        "assessment",
+        "policy"
+      ],
+      "properties": {
+        "schema": {
+          "enum": [
+            "wellmanifest.incubator/dependency-update-plan/v0",
+            "wellmanifest.dependency-update-plan/v1"
+          ]
+        },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "baseRevision"],
+          "properties": {
+            "repository": {"$ref": "#/$defs/uri"},
+            "baseRevision": {"$ref": "#/$defs/pin"}
+          }
+        },
+        "dependency": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ecosystem", "name", "source"],
+          "properties": {
+            "ecosystem": {"$ref": "#/$defs/text"},
+            "name": {"$ref": "#/$defs/text"},
+            "source": {"$ref": "#/$defs/uri"}
+          }
+        },
+        "adapter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "revision"],
+          "properties": {
+            "id": {"$ref": "#/$defs/uri"},
+            "revision": {"$ref": "#/$defs/pin"}
+          }
+        },
+        "current": {"$ref": "#/$defs/release"},
+        "candidate": {"$ref": "#/$defs/release"},
+        "observation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["observedAt", "expiresAt", "evidence"],
+          "properties": {
+            "observedAt": {"type": "string", "format": "date-time"},
+            "expiresAt": {"type": "string", "format": "date-time"},
+            "evidence": {"$ref": "#/$defs/uri"}
+          }
+        },
+        "assessment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["direction", "compatibility", "prerelease"],
+          "properties": {
+            "direction": {"enum": ["upgrade", "downgrade", "unknown"]},
+            "compatibility": {"enum": ["compatible", "breaking", "unknown"]},
+            "prerelease": {"type": "boolean"}
+          }
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "selection",
+            "mode",
+            "allowPrerelease",
+            "allowedCompatibility",
+            "maxObservationAgeSeconds",
+            "requiredChecks",
+            "requiredPlatforms"
+          ],
+          "properties": {
+            "selection": {
+              "enum": ["latest-compatible", "latest-stable", "security-fix"]
+            },
+            "mode": {"enum": ["propose-only", "verified-auto-merge"]},
+            "allowPrerelease": {"type": "boolean"},
+            "allowedCompatibility": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"enum": ["compatible", "breaking"]}
+            },
+            "maxObservationAgeSeconds": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 86400
+            },
+            "requiredChecks": {"$ref": "#/$defs/strings"},
+            "requiredPlatforms": {"$ref": "#/$defs/strings"}
+          }
+        }
+      }
+    }
+  }
+}

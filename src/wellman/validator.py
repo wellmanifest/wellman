@@ -517,6 +517,7 @@ class StandardsValidator:
                 "wellmanifest/brand",
                 "wellmanifest/offer",
                 "wellmanifest/wellman",
+                "wellmanifest/dependency-updates",
             })
 
         if "wellmanifest/docs" in required and (self.gov_dir / "docs.json").is_file() and not (self.root / "docs" / "README.md").is_file():

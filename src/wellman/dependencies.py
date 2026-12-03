@@ -577,7 +577,7 @@ def _parse_dependabot_ecosystems(text: str) -> List[str]:
     return re.findall(r"package-ecosystem:\s*[\"']?([A-Za-z0-9_-]+)[\"']?", text)
 
 
-def _git_output(root: Path, *args: str, timeout: float = 10.0) -> Tuple[int, str]:
+def _git_output(root: Path, *args: str, timeout: float = 10.0, strip: bool = True) -> Tuple[int, str]:
     try:
         proc = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -586,7 +586,7 @@ def _git_output(root: Path, *args: str, timeout: float = 10.0) -> Tuple[int, str
             check=False,
             timeout=timeout,
         )
-        return proc.returncode, proc.stdout.strip()
+        return proc.returncode, (proc.stdout.strip() if strip else proc.stdout)
     except (subprocess.TimeoutExpired, OSError):
         return 124, ""
 
@@ -1419,6 +1419,25 @@ def _rewrite_pyproject_dependencies(
     return "".join(out_lines), changes
 
 
+def _unrelated_dirty_paths(root: Path) -> List[str]:
+    rc, status_out = _git_output(root, "status", "--porcelain", "--untracked-files=all", strip=False)
+    if rc != 0:
+        return ["<git-status-failed>"]
+    unrelated: List[str] = []
+    for raw in status_out.splitlines():
+        if not raw.strip():
+            continue
+        rel = raw[3:].strip().split(" -> ")[-1].strip('"')
+        if (
+            rel in {"project/TICKETS.md", "TODO.md"}
+            or rel.startswith("project/ticket-")
+            or rel.startswith(".subactor/")
+        ):
+            continue
+        unrelated.append(rel)
+    return unrelated
+
+
 def apply_worktree_dependency_updates(
     root: Path,
     *,
@@ -1437,7 +1456,13 @@ def apply_worktree_dependency_updates(
     if blocker:
         blockers.append(blocker)
     if not info["clean"]:
-        blockers.append("working tree is dirty")
+        unrelated = _unrelated_dirty_paths(root) if blocker is None else ["working tree is dirty"]
+        if unrelated:
+            blockers.append(
+                "working tree has unrelated dirty changes: " + ", ".join(unrelated[:5])
+                if blocker is None
+                else "working tree is dirty"
+            )
 
     audit = audit_repository_dependencies(
         root,

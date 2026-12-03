@@ -650,13 +650,19 @@ def test_historical_reconciliation_adds_missing_requires_while_keeping_unrequest
 
 
 def test_pyproject_declares_optional_analysis_extra_for_code2llm():
+    import re
     import tomllib
 
     pyproject_path = Path(__file__).resolve().parents[1] / 'pyproject.toml'
     data = tomllib.loads(pyproject_path.read_text(encoding='utf-8'))
     extras = data['project']['optional-dependencies']
     assert 'analysis' in extras
-    assert any(dep.startswith('code2llm>=0.5.180') for dep in extras['analysis'])
+
+    def _at_least_0_5_180(dep: str) -> bool:
+        m = re.match(r'^code2llm>=(\d+)\.(\d+)\.(\d+)', dep)
+        return bool(m and tuple(int(p) for p in m.groups()) >= (0, 5, 180))
+
+    assert any(_at_least_0_5_180(dep) for dep in extras['analysis'])
 
 
 def test_recommend_analysis_failure_guides_wellman_analysis_extra(monkeypatch, tmp_path):

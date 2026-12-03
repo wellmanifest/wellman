@@ -1373,3 +1373,27 @@ def test_locked_baseline_requires_migrated_new_project_and_worktrees_artifacts(t
     (tmp_path / "errors" / "README.md").write_text("# Errors\n", encoding="utf-8")
     assert runner.run_standard("wellmanifest/logs") == []
 
+
+def test_pyproject_declares_jsonschema_and_deployment_check_runs(tmp_path):
+    from importlib import resources
+    from wellman.deployment_check import inspect_deployment
+
+    pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    pyproject_text = pyproject_path.read_text(encoding="utf-8")
+    try:
+        import tomllib
+
+        deps = tomllib.loads(pyproject_text)["project"]["dependencies"]
+        assert any(dep.lower().startswith("jsonschema") for dep in deps)
+    except ModuleNotFoundError:
+        assert '"jsonschema>=' in pyproject_text or "'jsonschema>=" in pyproject_text
+
+    schema_raw = resources.files("wellman.schemas").joinpath("deployment.schema.json").read_text(encoding="utf-8")
+    sample = json.loads(schema_raw)["examples"][0]
+    (tmp_path / "deployment.json").write_text(json.dumps(sample), encoding="utf-8")
+
+    report = inspect_deployment(tmp_path)
+    assert report["valid"] is True
+    assert not any(f["code"] == "GOV-DEPLOYMENT-CHECKER-UNAVAILABLE" for f in report["findings"])
+
+

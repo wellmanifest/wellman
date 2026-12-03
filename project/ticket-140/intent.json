@@ -1,0 +1,87 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-140",
+  "summary": "Declare jsonschema runtime dependency for deployment.json validation",
+  "workstream": "integration",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P0",
+    "origin": "regression"
+  },
+  "allowedPaths": [
+    "project/ticket-140/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "pyproject.toml",
+    "tests/test_adoption.py",
+    "tests/test_cli.py",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "5117ce982ef758739625915eaf2d3a836cb5a9fa",
+    "targetBranch": "main",
+    "outcome": "Declare jsonschema>=4.18,<5 as a runtime dependency in pyproject.toml and uv.lock so wellman check validates deployment.json without GOV-DEPLOYMENT-CHECKER-UNAVAILABLE, and align code2llm floor test in tests/test_adoption.py.",
+    "nonGoals": [
+      "Do not modify deployment_check.py validation semantics",
+      "Do not change other optional dependencies"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 5,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 1
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add jsonschema>=4.18,<5 directly to [project].dependencies (already compatible with requires-python >=3.9 and present in uv.lock), add a regression test in tests/test_cli.py, and compare semantic version >= 0.5.180 for code2llm in tests/test_adoption.py.",
+      "components": [
+        {
+          "name": "packaging-manifest",
+          "paths": [
+            "pyproject.toml",
+            "uv.lock"
+          ]
+        },
+        {
+          "name": "cli-and-adoption-tests",
+          "paths": [
+            "tests/test_cli.py",
+            "tests/test_adoption.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit to restore dependency-free pyproject.toml and prior uv.lock."
+    },
+    "runtimeDependencies": [
+      "jsonschema>=4.18,<5"
+    ],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "uv run --frozen --with pytest pytest -q -o addopts=\"\"",
+          "uv run --frozen wellman check --root .",
+          "./project/governance-check.sh"
+        ],
+        "evidence": "1038 passed, 34 skipped in pytest; wellman check and governance-check.sh exit 0."
+      }
+    ]
+  }
+}

@@ -1384,11 +1384,13 @@ def _rewrite_pyproject_dependencies(
 ) -> Tuple[str, List[Dict[str, Any]]]:
     changes: List[Dict[str, Any]] = []
     out_lines: List[str] = []
-    str_lit_re = re.compile(r'(["\'])([^"\']+)\1')
+    # Allow opposite quotes inside a single-line TOML string literal (e.g. "pkg>=1.0; python_version >= '3.10'").
+    str_lit_re = re.compile(r'"([^"\n]+)"|\'([^\'\n]+)\'')
     for line in text.splitlines(keepends=True):
         new_line = line
         for match in str_lit_re.finditer(line):
-            quote, candidate = match.group(1), match.group(2)
+            quote = '"' if match.group(1) is not None else "'"
+            candidate = match.group(1) if match.group(1) is not None else match.group(2)
             parsed = parse_requirement_spec(candidate)
             if not parsed or parsed["normalized"] not in replacements:
                 continue

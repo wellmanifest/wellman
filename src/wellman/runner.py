@@ -481,8 +481,11 @@ class ConformanceRunner:
             findings.extend(self.check_hostguard())
         if "wellmanifest/flowguard" in registered_reqs or (self.root / "flowguard.policy.json").is_file():
             findings.extend(self.check_flowguard())
-        if "wellmanifest/deployment" in registered_reqs:
+        if "wellmanifest/deployment" in registered_reqs or (self.root / "deployment.json").is_file():
             findings.extend(self.check_deployment())
+        from wellman.uribus_check import find_uribus_profile, validate_uribus_autonomy_profile
+        if find_uribus_profile(self.root) is not None:
+            findings.extend(validate_uribus_autonomy_profile(self.root))
         if "wellmanifest/semver" in registered_reqs:
             findings.extend(self.check_semver())
         if "wellmanifest/taskand" in registered_reqs:
@@ -829,16 +832,19 @@ class ConformanceRunner:
         return check_uriprocess_pack(self.root)
 
     def check_logs(self) -> List[Finding]:
-        """Validate wellmanifest/logs error catalog contract."""
+        """Validate wellmanifest/logs error catalog and UriBus autonomy profile contracts."""
+        findings: List[Finding] = []
         if not (self.root / "errors" / "README.md").is_file():
-            return [Finding(
+            findings.append(Finding(
                 code="GOV-LOGS-MISSING",
                 message="wellmanifest/logs requires the error catalog errors/README.md.",
                 severity="ERROR",
                 path="errors/README.md",
                 remediation="Add the consumer error catalog errors/README.md with one errors/{CODE}.md runbook per emitted code.",
-            )]
-        return []
+            ))
+        from wellman.uribus_check import validate_uribus_autonomy_profile
+        findings.extend(validate_uribus_autonomy_profile(self.root))
+        return findings
 
     def check_mcp(self) -> List[Finding]:
         """Validate wellmanifest/mcp URI operation contract when present."""
@@ -1061,7 +1067,7 @@ class ConformanceRunner:
         return findings
 
     def check_deployment(self) -> List[Finding]:
-        """Validate wellmanifest/deployment indicators when registered."""
+        """Validate wellmanifest/deployment indicators and deployment.json when present."""
         findings: List[Finding] = []
         manifest_path = self.root / ".governance" / "manifest.json"
         if manifest_path.is_file():
@@ -1080,6 +1086,10 @@ class ConformanceRunner:
                         ))
             except Exception:
                 pass
+        if (self.root / "deployment.json").is_file():
+            from wellman.deployment_check import _inspect_descriptor
+            _, descriptor_findings = _inspect_descriptor(self.root)
+            findings.extend(descriptor_findings)
         return findings
 
     def check_semver(self) -> List[Finding]:

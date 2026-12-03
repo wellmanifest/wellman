@@ -39,6 +39,9 @@ class RepositoryRecord:
     manifest_error: Optional[str]
 
 
+_SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127")
+
+
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", *args], cwd=str(root), capture_output=True, text=True, check=False
@@ -999,9 +1002,9 @@ def _export_selection_backlog(plan, project, context):
         check()
         import planfile
 
-        if getattr(planfile, "__version__", None) != "0.1.126":
+        if getattr(planfile, "__version__", None) not in _SUPPORTED_PLANFILE_VERSIONS:
             raise ContractError(
-                "Unsupported Planfile adapter version; expected 0.1.126"
+                "Unsupported Planfile adapter version; expected one of 0.1.126, 0.1.127"
             )
         from planfile.core.models import Ticket
         from planfile.core.store import Store

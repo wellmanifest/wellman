@@ -15,12 +15,15 @@ from wellman.dependencies import (
     INCUBATOR_PLAN_SCHEMA,
     INTERNAL_CATALOG_SCHEMA,
     POLICY_SCHEMA,
+    _marker_min_python_tuple,
+    _min_python_tuple,
     apply_worktree_dependency_updates,
     audit_fleet_dependencies,
     audit_repository_dependencies,
     build_dependency_update_plan,
     check_dependency_updates,
     discover_workspace_sources,
+    fetch_pypi_latest_compatible_version,
     validate_update_plan,
 )
 from wellman.registry import STANDARDS_CATALOG, get_standard
@@ -392,5 +395,92 @@ def test_worktree_sync_rewrites_dependencies_with_quoted_environment_markers(tmp
     updated = (wt / "pyproject.toml").read_text(encoding="utf-8")
     assert '"code2llm>=0.5.186; python_version >= \'3.10\'"' in updated
     assert '\'goal>=2.2.11; python_version >= "3.12"\'' in updated
+
+
+def test_python_floor_parsers():
+    assert _min_python_tuple(">=3.11,<3.14") == (3, 11)
+    assert _min_python_tuple("==3.12.*") == (3, 12)
+    assert _min_python_tuple(">3.9") == (3, 10)
+    assert _marker_min_python_tuple('goal>=2.1.0; python_version >= "3.12"') == (3, 12)
+    assert _marker_min_python_tuple("costs>=0.1.53; sys_platform == 'linux'") is None
+
+
+def test_requires_python_blocks_incompatible_workspace_sync_but_allows_gated_marker(tmp_path: Path):
+    ws = tmp_path / "ws"
+    goal_repo = ws / "semcod" / "goal"
+    _git_init(goal_repo, "git@github.com:semcod/goal.git")
+    (goal_repo / "pyproject.toml").write_text(
+        '[project]\nname = "goal"\nversion = "2.2.11"\nrequires-python = ">=3.12"\n',
+        encoding="utf-8",
+    )
+    _git_commit(goal_repo, "release 2.2.11")
+
+    py311_app = ws / "semcod" / "legacyapp"
+    _git_init(py311_app, "git@github.com:semcod/legacyapp.git")
+    (py311_app / "project").mkdir()
+    (py311_app / "project" / "new-ticket.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (py311_app / "pyproject.toml").write_text(
+        '[project]\nname = "legacyapp"\nversion = "0.1.0"\nrequires-python = ">=3.11"\ndependencies = ["goal>=2.1.0"]\n',
+        encoding="utf-8",
+    )
+    _git_commit(py311_app, "init")
+
+    wt1 = tmp_path / "wt-py311"
+    subprocess.run(["git", "-C", str(py311_app), "worktree", "add", "-q", "-b", "ticket/001-deps", str(wt1), "main"], check=True)
+
+    ws_sources = discover_workspace_sources(ws)
+    blocked_res = apply_worktree_dependency_updates(wt1, workspace_sources=ws_sources, apply=True)
+    assert blocked_res["applied"] is False
+    assert '"goal>=2.1.0"' in (wt1 / "pyproject.toml").read_text(encoding="utf-8")
+    audit = audit_repository_dependencies(wt1, workspace_sources=ws_sources)
+    assert audit["stale_dependencies"][0]["workspace_python_compatible"] is False
+    assert "DEP-PYTHON-INCOMPATIBLE" in audit["stale_dependencies"][0]["reasons"]
+    assert build_dependency_update_plan(audit)["planCount"] == 0
+
+    gated_app = ws / "semcod" / "gatedapp"
+    _git_init(gated_app, "git@github.com:semcod/gatedapp.git")
+    (gated_app / "project").mkdir()
+    (gated_app / "project" / "new-ticket.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (gated_app / "pyproject.toml").write_text(
+        '[project]\nname = "gatedapp"\nversion = "0.1.0"\nrequires-python = ">=3.9"\n'
+        'dependencies = ["goal>=2.1.0; python_version >= \'3.12\'"]\n',
+        encoding="utf-8",
+    )
+    _git_commit(gated_app, "init")
+
+    wt2 = tmp_path / "wt-gated"
+    subprocess.run(["git", "-C", str(gated_app), "worktree", "add", "-q", "-b", "ticket/002-deps", str(wt2), "main"], check=True)
+    ok_res = apply_worktree_dependency_updates(wt2, workspace_sources=ws_sources, apply=True)
+    assert ok_res["applied"] is True
+    assert '"goal>=2.2.11; python_version >= \'3.12\'"' in (wt2 / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_fetch_pypi_latest_compatible_version_filters_by_requires_python(monkeypatch):
+    import urllib.request
+
+    payload = {
+        "info": {"version": "2.2.11", "requires_python": ">=3.12"},
+        "releases": {
+            "2.1.284": [{"yanked": False, "requires_python": ">=3.10"}],
+            "2.2.11": [{"yanked": False, "requires_python": ">=3.12"}],
+        },
+    }
+
+    class _FakeResp:
+        def __init__(self, url: str):
+            self._url = url
+        def geturl(self) -> str:
+            return self._url
+        def read(self, _n: int = -1) -> bytes:
+            return json.dumps(payload).encode("utf-8")
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout=10.0: _FakeResp(url))
+    assert fetch_pypi_latest_compatible_version("goal", min_python=(3, 11)) == ("2.1.284", "2.2.11")
+    assert fetch_pypi_latest_compatible_version("goal", min_python=(3, 12)) == ("2.2.11", None)
+
 
 

@@ -357,3 +357,40 @@ def test_worktree_sync_allows_uncommitted_ticket_carriers_but_blocks_unrelated_d
     assert any("unrelated dirty" in b for b in blocked["blockers"])
 
 
+def test_worktree_sync_rewrites_dependencies_with_quoted_environment_markers(tmp_path: Path):
+    ws = tmp_path / "ws"
+    c2l = ws / "semcod" / "code2llm"
+    _git_init(c2l, "git@github.com:semcod/code2llm.git")
+    (c2l / "pyproject.toml").write_text('[project]\nname = "code2llm"\nversion = "0.5.186"\n', encoding="utf-8")
+    _git_commit(c2l, "release 0.5.186")
+
+    goal_repo = ws / "semcod" / "goal"
+    _git_init(goal_repo, "git@github.com:semcod/goal.git")
+    (goal_repo / "pyproject.toml").write_text('[project]\nname = "goal"\nversion = "2.2.11"\n', encoding="utf-8")
+    _git_commit(goal_repo, "release 2.2.11")
+
+    app = ws / "wellmanifest" / "app"
+    _git_init(app, "git@github.com:wellmanifest/app.git")
+    (app / "project").mkdir()
+    (app / "project" / "new-ticket.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (app / "pyproject.toml").write_text(
+        '[project]\nname = "app"\nversion = "0.1.0"\n'
+        '[project.optional-dependencies]\n'
+        'analysis = ["code2llm>=0.5.180; python_version >= \'3.10\'"]\n'
+        'dev = [\'goal>=2.1.0; python_version >= "3.12"\']\n',
+        encoding="utf-8",
+    )
+    _git_commit(app, "init")
+
+    wt = tmp_path / "wt-ticket-003"
+    subprocess.run(["git", "-C", str(app), "worktree", "add", "-q", "-b", "ticket/003-markers", str(wt), "main"], check=True)
+
+    ws_sources = discover_workspace_sources(ws)
+    res = apply_worktree_dependency_updates(wt, workspace_sources=ws_sources, apply=True)
+    assert res["applied"] is True
+    assert not res["blockers"]
+    updated = (wt / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"code2llm>=0.5.186; python_version >= \'3.10\'"' in updated
+    assert '\'goal>=2.2.11; python_version >= "3.12"\'' in updated
+
+

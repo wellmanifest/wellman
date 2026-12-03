@@ -735,6 +735,19 @@
         "execution authority",
         "verified runtime conformance"
       ]
+    },
+    {
+      "id": "wellmanifest/dependency-updates",
+      "owns": [
+        "dependency update plans",
+        "dependency freshness audits",
+        "governed upgrade proposals"
+      ],
+      "excludes": [
+        "execution authority",
+        "unverified auto-merge",
+        "verified runtime conformance"
+      ]
     }
   ]
 }

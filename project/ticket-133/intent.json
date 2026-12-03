@@ -1,0 +1,32 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-133",
+  "summary": "Add wellmanifest/dependency-updates standard check and fleet dependency audit/sync CLI",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-133/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/applicability.py",
+    "src/wellman/cli.py",
+    "src/wellman/dependencies.py",
+    "src/wellman/registry.py",
+    "src/wellman/runner.py",
+    "src/wellman/schemas/dependency-update-plan.schema.json",
+    "src/wellman/schemas/standard-packs.json",
+    "src/wellman/validator.py",
+    "tests/test_dependencies.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

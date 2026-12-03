@@ -513,6 +513,10 @@ class ConformanceRunner:
             findings.extend(self.check_gui())
         if "wellmanifest/brand" in registered_reqs or (self.root / ".governance" / "brand.json").is_file():
             findings.extend(self.check_brand())
+        if "wellmanifest/dependency-updates" in registered_reqs or (
+            self.root / ".governance" / "dependency-updates.json"
+        ).is_file() or (self.root / ".governance" / "dependency-update-plan.json").is_file():
+            findings.extend(self.check_dependency_updates())
         for req_id, fn in (
             ("wellmanifest/authority-lifecycle", self.check_authority_lifecycle),
             ("wellmanifest/repair-lifecycle", self.check_repair_lifecycle),
@@ -1333,6 +1337,10 @@ class ConformanceRunner:
         from wellman.python_pack_checker import check_python_pack
         return check_python_pack(self.root)
 
+    def check_dependency_updates(self) -> List[Finding]:
+        from wellman.dependencies import check_dependency_updates
+        return check_dependency_updates(self.root)
+
     def check_authority_lifecycle(self) -> List[Finding]:
         from wellman.catalog_pack_checkers import check_authority_lifecycle
         return check_authority_lifecycle(self.root)
@@ -1453,6 +1461,7 @@ class ConformanceRunner:
             "wellmanifest/anonym": self.check_anonym,
             "wellmanifest/gui": self.check_gui,
             "wellmanifest/brand": self.check_brand,
+            "wellmanifest/dependency-updates": self.check_dependency_updates,
         }
         check = checks.get(standard_id)
         if check is not None:

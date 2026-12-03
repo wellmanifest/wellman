@@ -7,6 +7,9 @@ repository code:
 - PYTHON-DIST-002: CLI entry-point target verification and --version flag contract.
 - PYTHON-DIST-003: Wheel archive integrity/bounds and missing source module
   detection (build_file_missing).
+- PYTHON-GOAL-001: Governed release/publishing config (goal.yaml) presence and safety.
+- PYTHON-GOAL-002: Required goal.yaml contract (governance.delivery.require_goal_a,
+  versioning.files tracking, and strategies.python publishing config).
 """
 
 from __future__ import annotations
@@ -136,6 +139,310 @@ def _load_pyproject(root: Path, pyproject_path: Path) -> Tuple[Optional[Dict[str
     return _parse_pyproject_fallback(text), []
 
 
+def _strip_yaml_comment(line: str) -> str:
+    in_quote: Optional[str] = None
+    escaped = False
+    for idx, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if in_quote == '"' and ch == "\\":
+            escaped = True
+            continue
+        if ch in ("'", '"'):
+            if in_quote is None:
+                in_quote = ch
+            elif in_quote == ch:
+                in_quote = None
+            continue
+        if ch == "#" and in_quote is None and (idx == 0 or line[idx - 1].isspace()):
+            return line[:idx]
+    return line
+
+
+def _parse_yaml_scalar(value: str) -> Any:
+    text = value.strip()
+    if not text or text.lower() in {"null", "none", "~"}:
+        return None
+    if text.lower() == "true":
+        return True
+    if text.lower() == "false":
+        return False
+    if text == "[]":
+        return []
+    if text == "{}":
+        return {}
+    if text.startswith("[") and text.endswith("]"):
+        inner = text[1:-1].strip()
+        if not inner:
+            return []
+        return [_parse_yaml_scalar(item) for item in inner.split(",")]
+    if (text.startswith('"') and text.endswith('"')) or (text.startswith("'") and text.endswith("'")):
+        return text[1:-1]
+    return text
+
+
+def _split_yaml_mapping(content: str) -> Optional[Tuple[str, str]]:
+    colon_idx = content.find(":")
+    if colon_idx <= 0:
+        return None
+    if colon_idx + 1 < len(content) and not content[colon_idx + 1].isspace():
+        return None
+    key = content[:colon_idx].strip().strip("\"'")
+    rest = content[colon_idx + 1 :].strip()
+    if not key:
+        return None
+    return key, rest
+
+
+def _parse_goal_yaml_fallback(text: str) -> Dict[str, Any]:
+    """Dependency-free indentation-aware subset parser for goal.yaml."""
+    entries: List[Tuple[int, str]] = []
+    for raw_line in text.splitlines():
+        stripped = _strip_yaml_comment(raw_line).rstrip()
+        content = stripped.lstrip(" ")
+        if not content or content in {"---", "..."}:
+            continue
+        indent = len(stripped) - len(content)
+        entries.append((indent, content))
+
+    root: Dict[str, Any] = {}
+    stack: List[Tuple[int, Any]] = [(-1, root)]
+
+    for idx, (indent, content) in enumerate(entries):
+        is_list_item = content == "-" or content.startswith("- ")
+        if is_list_item:
+            while len(stack) > 1 and (
+                indent < stack[-1][0]
+                or (indent == stack[-1][0] and not isinstance(stack[-1][1], list))
+            ):
+                stack.pop()
+            if isinstance(stack[-1][1], list):
+                item_raw = content[2:].strip() if content.startswith("- ") else ""
+                item_pair = _split_yaml_mapping(item_raw)
+                if item_pair is not None:
+                    item_dict: Dict[str, Any] = {}
+                    item_key, item_rest = item_pair
+                    item_dict[item_key] = _parse_yaml_scalar(item_rest) if item_rest else {}
+                    stack[-1][1].append(item_dict)
+                else:
+                    stack[-1][1].append(_parse_yaml_scalar(item_raw))
+            continue
+
+        while len(stack) > 1 and indent <= stack[-1][0]:
+            stack.pop()
+
+        pair = _split_yaml_mapping(content)
+        if pair is None or not isinstance(stack[-1][1], dict):
+            continue
+        key, rest = pair
+        current: Dict[str, Any] = stack[-1][1]
+        if rest:
+            current[key] = _parse_yaml_scalar(rest)
+            continue
+
+        next_entry = entries[idx + 1] if idx + 1 < len(entries) else None
+        if next_entry is not None and next_entry[0] >= indent and (
+            next_entry[1] == "-" or next_entry[1].startswith("- ")
+        ):
+            new_list: List[Any] = []
+            current[key] = new_list
+            stack.append((next_entry[0], new_list))
+        elif next_entry is not None and next_entry[0] > indent:
+            new_dict: Dict[str, Any] = {}
+            current[key] = new_dict
+            stack.append((indent, new_dict))
+        else:
+            current[key] = None
+
+    return root
+
+
+def _load_goal_yaml(root: Path, goal_path: Path) -> Tuple[Optional[Dict[str, Any]], List[Finding]]:
+    raw, err = _read_bounded_bytes(root, goal_path)
+    if err is not None or raw is None:
+        return None, [Finding(
+            code="PYTHON-GOAL-001",
+            message=f"Cannot read goal.yaml safely: {err}",
+            path="goal.yaml",
+            severity="ERROR",
+            remediation="Ensure goal.yaml is a bounded regular UTF-8 YAML file.",
+        )]
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return None, [Finding(
+            code="PYTHON-GOAL-001",
+            message=f"goal.yaml is not valid UTF-8: {exc}",
+            path="goal.yaml",
+            severity="ERROR",
+            remediation="Encode goal.yaml as valid UTF-8.",
+        )]
+    try:
+        import yaml  # type: ignore[import-untyped]
+    except ModuleNotFoundError:
+        doc = _parse_goal_yaml_fallback(text)
+        return doc, []
+    try:
+        parsed = yaml.safe_load(text)
+    except Exception as exc:
+        return None, [Finding(
+            code="PYTHON-GOAL-001",
+            message=f"Invalid YAML syntax in goal.yaml: {exc}",
+            path="goal.yaml",
+            severity="ERROR",
+            remediation="Fix YAML syntax errors in goal.yaml.",
+        )]
+    if not isinstance(parsed, dict):
+        return None, [Finding(
+            code="PYTHON-GOAL-001",
+            message="goal.yaml root must be a YAML mapping.",
+            path="goal.yaml",
+            severity="ERROR",
+            remediation="Ensure goal.yaml parses to a top-level mapping.",
+        )]
+    return parsed, []
+
+
+def _is_private_package(doc: Dict[str, Any]) -> bool:
+    project = doc.get("project") if isinstance(doc.get("project"), dict) else {}
+    poetry = (
+        doc.get("tool", {}).get("poetry", {})
+        if isinstance(doc.get("tool"), dict) and isinstance(doc.get("tool", {}).get("poetry"), dict)
+        else {}
+    )
+    for meta in (project, poetry):
+        classifiers = meta.get("classifiers")
+        if isinstance(classifiers, list) and any(
+            isinstance(item, str) and item.strip().lower() == "private :: do not upload"
+            for item in classifiers
+        ):
+            return True
+    return False
+
+
+def _is_distributable_python_package(doc: Dict[str, Any]) -> bool:
+    project = doc.get("project") if isinstance(doc.get("project"), dict) else {}
+    poetry = (
+        doc.get("tool", {}).get("poetry", {})
+        if isinstance(doc.get("tool"), dict) and isinstance(doc.get("tool", {}).get("poetry"), dict)
+        else {}
+    )
+    name = project.get("name") or poetry.get("name")
+    has_name = isinstance(name, str) and bool(name.strip())
+    has_build = isinstance(doc.get("build-system"), dict) or isinstance(poetry.get("name"), str)
+    return has_name and has_build
+
+
+def _check_goal_distribution(
+    root: Path,
+    doc: Dict[str, Any],
+    *,
+    require_goal_config: bool,
+) -> List[Finding]:
+    distributable = _is_distributable_python_package(doc)
+    private = _is_private_package(doc)
+    severity = "ERROR" if require_goal_config else "WARNING"
+    goal_path = root / "goal.yaml"
+
+    if not goal_path.exists() and not goal_path.is_symlink():
+        if distributable and not private:
+            return [Finding(
+                code="PYTHON-GOAL-001",
+                message="Distributable Python package is missing goal.yaml for governed 'goal -a' release and publishing lifecycle.",
+                path="goal.yaml",
+                severity=severity,
+                remediation=(
+                    "Create goal.yaml (e.g. via 'goal init') declaring versioning.files and "
+                    "strategies.python.publish_enabled, or add 'Private :: Do Not Upload' to [project].classifiers."
+                ),
+            )]
+        return []
+
+    goal_doc, load_findings = _load_goal_yaml(root, goal_path)
+    if load_findings or goal_doc is None:
+        return load_findings
+
+    findings: List[Finding] = []
+    governance = goal_doc.get("governance") if isinstance(goal_doc.get("governance"), dict) else {}
+    delivery = governance.get("delivery") if isinstance(governance.get("delivery"), dict) else None
+    if delivery is not None:
+        if delivery.get("require_goal_a") is False:
+            findings.append(Finding(
+                code="PYTHON-GOAL-002",
+                message="goal.yaml sets governance.delivery.require_goal_a: false, disabling governed 'goal -a' delivery.",
+                path="goal.yaml",
+                severity="ERROR",
+                remediation="Set governance.delivery.require_goal_a: true in goal.yaml.",
+            ))
+        elif delivery.get("require_goal_a") is not True:
+            findings.append(Finding(
+                code="PYTHON-GOAL-002",
+                message="goal.yaml defines governance.delivery without require_goal_a: true.",
+                path="goal.yaml",
+                severity="WARNING",
+                remediation="Set governance.delivery.require_goal_a: true in goal.yaml.",
+            ))
+
+    project = doc.get("project") if isinstance(doc.get("project"), dict) else {}
+    poetry = (
+        doc.get("tool", {}).get("poetry", {})
+        if isinstance(doc.get("tool"), dict) and isinstance(doc.get("tool", {}).get("poetry"), dict)
+        else {}
+    )
+    has_static_version = isinstance(project.get("version") or poetry.get("version"), str)
+    versioning = goal_doc.get("versioning") if isinstance(goal_doc.get("versioning"), dict) else {}
+    raw_ver_files = versioning.get("files") if isinstance(versioning.get("files"), list) else []
+    ver_files = [str(item).strip() for item in raw_ver_files if isinstance(item, str) and item.strip()]
+
+    if has_static_version and not any(
+        entry == "pyproject.toml" or entry.startswith("pyproject.toml:")
+        for entry in ver_files
+    ):
+        findings.append(Finding(
+            code="PYTHON-GOAL-002",
+            message="goal.yaml versioning.files does not track 'pyproject.toml:version' for static package version synchronization.",
+            path="goal.yaml",
+            severity=severity,
+            remediation="Add 'pyproject.toml:version' to versioning.files in goal.yaml.",
+        ))
+
+    version_path = root / "VERSION"
+    if version_path.is_file() and not any(
+        entry == "VERSION" or entry.startswith("VERSION:")
+        for entry in ver_files
+    ):
+        findings.append(Finding(
+            code="PYTHON-GOAL-002",
+            message="goal.yaml versioning.files does not track 'VERSION'.",
+            path="goal.yaml",
+            severity=severity,
+            remediation="Add 'VERSION' to versioning.files in goal.yaml.",
+        ))
+
+    publishing = goal_doc.get("publishing") if isinstance(goal_doc.get("publishing"), dict) else {}
+    strategies = goal_doc.get("strategies") if isinstance(goal_doc.get("strategies"), dict) else {}
+    py_strategy = strategies.get("python") if isinstance(strategies.get("python"), dict) else {}
+    publishing_disabled = (publishing.get("enabled") is False) or (py_strategy.get("publish_enabled") is False)
+
+    if distributable and not private and not publishing_disabled:
+        publish_cmd = py_strategy.get("publish")
+        publish_enabled = (py_strategy.get("publish_enabled") is True) or (publishing.get("enabled") is True)
+        if not (isinstance(publish_cmd, str) and publish_cmd.strip() and publish_enabled):
+            findings.append(Finding(
+                code="PYTHON-GOAL-002",
+                message="goal.yaml does not enable Python publishing (strategies.python.publish and publish_enabled: true).",
+                path="goal.yaml",
+                severity=severity,
+                remediation=(
+                    "Configure strategies.python.publish and strategies.python.publish_enabled: true in goal.yaml, "
+                    "or explicitly disable publishing / mark the package private."
+                ),
+            ))
+
+    return findings
+
+
 def _discover_source_packages(root: Path, doc: Dict[str, Any]) -> List[Tuple[str, Path]]:
     """Return (package_rel_prefix, fs_package_dir) pairs for importable Python packages."""
     candidates: List[Path] = []
@@ -170,12 +477,12 @@ def _resolve_module_file(root: Path, module_path: str) -> Optional[Path]:
     if any(not p or p in {".", ".."} for p in parts):
         return None
     for prefix in (root / "src", root):
-        mod_file = prefix.joinpath(*parts).with_suffix(".py")
-        if mod_file.is_file() and not _has_symlink_component(root, mod_file):
-            return mod_file
         pkg_init = prefix.joinpath(*parts, "__init__.py")
         if pkg_init.is_file() and not _has_symlink_component(root, pkg_init):
             return pkg_init
+        mod_file = prefix.joinpath(*parts).with_suffix(".py")
+        if mod_file.is_file() and not _has_symlink_component(root, mod_file):
+            return mod_file
     return None
 
 
@@ -421,17 +728,23 @@ def _check_dist_wheels(
     return findings
 
 
-def check_python_pack(root: Path) -> List[Finding]:
+def check_python_pack(root: Path, *, require_goal_config: bool = True) -> List[Finding]:
     """Run S1 static conformance checks for wellmanifest/python."""
     root = root.resolve()
     pyproject_path = root / "pyproject.toml"
-    if not pyproject_path.exists():
-        return [Finding(
-            code="PYTHON-DIST-001",
-            message="Repository adopting 'wellmanifest/python' is missing pyproject.toml.",
-            path="pyproject.toml",
-            remediation="Create pyproject.toml declaring [project] metadata and build-system.",
-        )]
+    if not pyproject_path.exists() and not pyproject_path.is_symlink():
+        if require_goal_config:
+            return [Finding(
+                code="PYTHON-DIST-001",
+                message="Repository adopting 'wellmanifest/python' is missing pyproject.toml.",
+                path="pyproject.toml",
+                remediation="Create pyproject.toml declaring [project] metadata and build-system.",
+            )]
+        goal_path = root / "goal.yaml"
+        if goal_path.exists() or goal_path.is_symlink():
+            _, goal_findings = _load_goal_yaml(root, goal_path)
+            return goal_findings
+        return []
 
     doc, load_findings = _load_pyproject(root, pyproject_path)
     if load_findings or doc is None:
@@ -444,6 +757,9 @@ def check_python_pack(root: Path) -> List[Finding]:
         if isinstance(doc.get("tool"), dict) and isinstance(doc.get("tool", {}).get("poetry"), dict)
         else {}
     )
+    if not project and not poetry and not require_goal_config:
+        return _check_goal_distribution(root, doc, require_goal_config=False)
+
     pyproject_version = project.get("version") or poetry.get("version")
     declared_version = pyproject_version.strip() if isinstance(pyproject_version, str) and pyproject_version.strip() else None
 
@@ -482,4 +798,5 @@ def check_python_pack(root: Path) -> List[Finding]:
     findings.extend(_check_cli_scripts(root, doc))
     packages = _discover_source_packages(root, doc)
     findings.extend(_check_dist_wheels(root, declared_version, packages))
+    findings.extend(_check_goal_distribution(root, doc, require_goal_config=require_goal_config))
     return findings

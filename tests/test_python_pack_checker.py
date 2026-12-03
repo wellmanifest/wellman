@@ -5,8 +5,28 @@ from __future__ import annotations
 from pathlib import Path
 import zipfile
 
-from wellman.python_pack_checker import check_python_pack
+from wellman.python_pack_checker import _parse_goal_yaml_fallback, check_python_pack
 from wellman.runner import ConformanceRunner
+
+
+_VALID_GOAL_YAML = """\
+version: '1.0'
+project:
+  name: demo-pkg
+  type:
+  - python
+versioning:
+  strategy: semver
+  files:
+  - VERSION
+  - pyproject.toml:version
+strategies:
+  python:
+    test: pytest -q
+    build: python -m build
+    publish: twine upload dist/*
+    publish_enabled: true
+"""
 
 
 def _make_wheel(
@@ -27,9 +47,12 @@ def _make_wheel(
 def test_python_pack_passes_clean_package_with_matching_wheel(tmp_path: Path) -> None:
     (tmp_path / "VERSION").write_text("1.2.3\n", encoding="utf-8")
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "demo-pkg"\nversion = "1.2.3"\n\n[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.2.3"\n\n'
+        '[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
         encoding="utf-8",
     )
+    (tmp_path / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
     pkg = tmp_path / "src" / "demo_pkg"
     pkg.mkdir(parents=True)
     init_bytes = b'"""Demo package."""\n__version__ = "1.2.3"\n'
@@ -120,3 +143,158 @@ def test_python_pack_rejects_unsafe_wheel_member_paths_and_symlinks(tmp_path: Pa
     (tmp_path / "pyproject.toml").symlink_to(outside)
     sym_findings = check_python_pack(tmp_path)
     assert any(f.code == "PYTHON-DIST-001" and "symlink" in f.message for f in sym_findings)
+
+
+def test_python_pack_missing_goal_yaml_two_tier_severity(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n',
+        encoding="utf-8",
+    )
+
+    strict = [f for f in check_python_pack(tmp_path, require_goal_config=True) if f.code == "PYTHON-GOAL-001"]
+    assert len(strict) == 1
+    assert strict[0].severity == "ERROR"
+
+    advisory = [f for f in check_python_pack(tmp_path, require_goal_config=False) if f.code == "PYTHON-GOAL-001"]
+    assert len(advisory) == 1
+    assert advisory[0].severity == "WARNING"
+
+
+def test_python_pack_exempts_private_and_tool_only_pyproject(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "internal-pkg"\nversion = "0.1.0"\n'
+        'classifiers = ["Private :: Do Not Upload"]\n',
+        encoding="utf-8",
+    )
+    assert check_python_pack(tmp_path, require_goal_config=True) == []
+
+    tool_only = tmp_path.parent / "tool_only_repo"
+    tool_only.mkdir()
+    (tool_only / "pyproject.toml").write_text("[tool.pytest.ini_options]\ntestpaths = ['tests']\n", encoding="utf-8")
+    assert check_python_pack(tool_only, require_goal_config=False) == []
+
+
+def test_python_pack_goal_yaml_delivery_versioning_and_publish_checks(tmp_path: Path) -> None:
+    (tmp_path / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "goal.yaml").write_text(
+        "governance:\n"
+        "  delivery:\n"
+        "    require_goal_a: false\n"
+        "versioning:\n"
+        "  files:\n"
+        "  - other.txt\n"
+        "strategies:\n"
+        "  python:\n"
+        "    publish_enabled: true\n",
+        encoding="utf-8",
+    )
+
+    findings = [f for f in check_python_pack(tmp_path, require_goal_config=True) if f.code == "PYTHON-GOAL-002"]
+    assert any(f.severity == "ERROR" and "require_goal_a: false" in f.message for f in findings)
+    assert any(f.severity == "ERROR" and "pyproject.toml:version" in f.message for f in findings)
+    assert any(f.severity == "ERROR" and "VERSION" in f.message for f in findings)
+    assert any(f.severity == "ERROR" and "strategies.python.publish" in f.message for f in findings)
+
+    # governance.delivery without require_goal_a emits a WARNING; publish_enabled: false suppresses publish error
+    (tmp_path / "goal.yaml").write_text(
+        "governance:\n"
+        "  delivery:\n"
+        "    default_mode: pull-request\n"
+        "versioning:\n"
+        "  files:\n"
+        "  - VERSION\n"
+        "  - pyproject.toml:version\n"
+        "strategies:\n"
+        "  python:\n"
+        "    publish_enabled: false\n",
+        encoding="utf-8",
+    )
+    relaxed = check_python_pack(tmp_path, require_goal_config=True)
+    assert [f.severity for f in relaxed] == ["WARNING"]
+    assert relaxed[0].code == "PYTHON-GOAL-002"
+
+
+def test_python_pack_rejects_goal_yaml_symlink(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "0.1.0"\n',
+        encoding="utf-8",
+    )
+    outside = tmp_path.parent / "outside_goal.yaml"
+    outside.write_text(_VALID_GOAL_YAML, encoding="utf-8")
+    (tmp_path / "goal.yaml").symlink_to(outside)
+
+    findings = check_python_pack(tmp_path, require_goal_config=False)
+    assert any(f.code == "PYTHON-GOAL-001" and f.severity == "ERROR" and "symlink" in f.message for f in findings)
+
+
+def test_parse_goal_yaml_fallback_nested_dicts_and_lists() -> None:
+    parsed = _parse_goal_yaml_fallback(
+        "version: '1.0' # header\n"
+        "governance:\n"
+        "  delivery:\n"
+        "    require_goal_a: true\n"
+        "versioning:\n"
+        "  files:\n"
+        "  - VERSION\n"
+        "  - pyproject.toml:version\n"
+        "strategies:\n"
+        "  python:\n"
+        "    publish: python -m twine upload --skip-existing dist/*\n"
+        "    publish_enabled: true\n"
+        "    flags: []\n"
+    )
+    assert parsed["governance"]["delivery"]["require_goal_a"] is True
+    assert parsed["versioning"]["files"] == ["VERSION", "pyproject.toml:version"]
+    assert parsed["strategies"]["python"]["publish_enabled"] is True
+    assert parsed["strategies"]["python"]["flags"] == []
+
+
+def test_resolve_module_file_prefers_package_init_over_sibling_shim(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n\n'
+        '[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+    (tmp_path / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+    pkg = tmp_path / "demo_pkg"
+    cli_pkg = pkg / "cli"
+    cli_pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+    (pkg / "cli.py").write_text('"""Compatibility shim without main."""\n', encoding="utf-8")
+    (cli_pkg / "__init__.py").write_text(
+        'def main():\n    return "--version"\n',
+        encoding="utf-8",
+    )
+
+    assert check_python_pack(tmp_path) == []
+
+
+def test_runner_run_all_auto_activates_python_pack(tmp_path: Path) -> None:
+    (tmp_path / "AGENTS.md").write_text("# Agents\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n',
+        encoding="utf-8",
+    )
+
+    advisory_codes = [(f.code, f.severity) for f in ConformanceRunner(tmp_path).run_all()]
+    assert ("PYTHON-GOAL-001", "WARNING") in advisory_codes
+
+    gov = tmp_path / ".governance"
+    gov.mkdir()
+    (gov / "standard-requirements.json").write_text(
+        '{"schema": "wellman.standard-requirements/v1", "profiles": ["baseline"], "requirements": [{"id": "wellmanifest/python", "minimumLevel": "S1"}]}\n',
+        encoding="utf-8",
+    )
+    strict_codes = [(f.code, f.severity) for f in ConformanceRunner(tmp_path).run_all()]
+    assert ("PYTHON-GOAL-001", "ERROR") in strict_codes

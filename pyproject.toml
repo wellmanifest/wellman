@@ -37,13 +37,13 @@ wellman = "wellman.cli:main"
 
 [project.optional-dependencies]
 analysis = [
-    "code2llm>=0.5.180; python_version >= '3.10'",
+    "code2llm>=0.5.186; python_version >= '3.10'",
 ]
 dev = [
     "pytest>=7.0",
-    "goal>=2.1.0; python_version >= '3.12'",
-    "costs>=0.1.53; python_version >= '3.9'",
-    "pfix>=0.1.60; python_version >= '3.10'",
+    "goal>=2.2.11; python_version >= '3.12'",
+    "costs>=0.2.1; python_version >= '3.9'",
+    "pfix>=0.1.80; python_version >= '3.10'",
 ]
 
 [tool.setuptools]

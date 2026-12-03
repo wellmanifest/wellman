@@ -1,0 +1,101 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-141",
+  "summary": "Enforce goal -a distribution contract in wellmanifest/python",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-141/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/python_pack_checker.py",
+    "src/wellman/registry.py",
+    "src/wellman/runner.py",
+    "tests/test_python_pack_checker.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "85ef88a2f4d3a2fd237ef553b86289ff0d2301fa",
+    "targetBranch": "main",
+    "outcome": "Enforce the wellmanifest/python goal -a distribution contract (PYTHON-GOAL-001/002) via python_pack_checker, auto-activate Python distribution checks in ConformanceRunner.run_all(), update registry metadata, and fix package __init__.py resolution precedence.",
+    "nonGoals": [
+      "Do not add PyYAML or new runtime dependencies to pyproject.toml",
+      "Do not modify goal.yaml or any sibling worktree",
+      "Do not invoke goal -a at runtime during static wellman check"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 30,
+    "budgets": {
+      "maxAffectedComponents": 2,
+      "maxImplementationFiles": 4,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add bounded dependency-free goal.yaml parsing and two-tier PYTHON-GOAL-001/002 checks in python_pack_checker.py, wire automatic discovery into ConformanceRunner.run_all(), update wellmanifest/python registry metadata, and prioritize __init__.py in _resolve_module_file.",
+      "components": [
+        {
+          "name": "python-pack-checker-and-runner",
+          "paths": [
+            "src/wellman/python_pack_checker.py",
+            "src/wellman/runner.py",
+            "src/wellman/registry.py"
+          ]
+        },
+        {
+          "name": "python-pack-tests",
+          "paths": [
+            "tests/test_python_pack_checker.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "check_python_pack(..., require_goal_config: bool = True)"
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit to restore opt-in python_pack_checker behavior without goal.yaml checks."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "pytest -q tests/test_python_pack_checker.py"
+        ],
+        "evidence": "PYTHON-GOAL-001/002, fallback YAML parsing, exemptions, and __init__.py precedence pass unit tests."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "pytest -q tests/test_runner.py tests/test_registry.py tests/test_cli.py tests/test_dependencies.py -k \"not bundled_template_and_contract_assets_stay_in_sync\""
+        ],
+        "evidence": "ConformanceRunner auto-detection, registry metadata, and CLI/runner suites pass."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "PYTHONPATH=src python3 -m wellman check",
+          "./project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "Self-check and repository governance gate pass with 0 errors."
+      }
+    ]
+  }
+}

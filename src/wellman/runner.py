@@ -510,8 +510,12 @@ class ConformanceRunner:
             findings.extend(self.check_llm_account_tool())
         if "wellmanifest/nl-uri-dsl-llm" in registered_reqs or (self.root / ".governance" / "nl-uri-profile.json").is_file():
             findings.extend(self.check_nl_uri_dsl_llm())
-        if "wellmanifest/python" in registered_reqs or (self.root / ".governance" / "python-dist.json").is_file():
-            findings.extend(self.check_python())
+        explicit_python = (
+            "wellmanifest/python" in registered_reqs
+            or (self.root / ".governance" / "python-dist.json").is_file()
+        )
+        if explicit_python or (self.root / "pyproject.toml").is_file() or (self.root / "goal.yaml").is_file():
+            findings.extend(self.check_python(require_goal_config=explicit_python))
         if "wellmanifest/gui" in registered_reqs or (self.root / ".governance" / "gui.json").is_file():
             findings.extend(self.check_gui())
         if "wellmanifest/brand" in registered_reqs or (self.root / ".governance" / "brand.json").is_file():
@@ -1343,9 +1347,9 @@ class ConformanceRunner:
         from wellman.uri_pack_checkers import check_nl_uri_dsl_llm_pack
         return check_nl_uri_dsl_llm_pack(self.root)
 
-    def check_python(self) -> List[Finding]:
+    def check_python(self, *, require_goal_config: bool = True) -> List[Finding]:
         from wellman.python_pack_checker import check_python_pack
-        return check_python_pack(self.root)
+        return check_python_pack(self.root, require_goal_config=require_goal_config)
 
     def check_dependency_updates(self) -> List[Finding]:
         from wellman.dependencies import check_dependency_updates

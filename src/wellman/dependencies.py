@@ -591,14 +591,15 @@ def _git_output(root: Path, *args: str, timeout: float = 10.0, strip: bool = Tru
         return 124, ""
 
 
-def _read_package_identity(root: Path) -> Tuple[Optional[str], Optional[str], str]:
-    """Read minimal package identity for fast workspace source discovery."""
+def _read_package_identity(root: Path) -> Tuple[Optional[str], Optional[str], str, Optional[str]]:
+    """Read minimal package identity and requires-python for fast workspace discovery."""
     try:
         repository = canonical_repository(root)
     except Exception:
         repository = root.name
     pkg_name: Optional[str] = None
     pkg_ver: Optional[str] = None
+    requires_python: Optional[str] = None
     pyproject_path = root / "pyproject.toml"
     if pyproject_path.exists():
         text, err = _read_bounded_text(root, pyproject_path)
@@ -612,12 +613,14 @@ def _read_package_identity(root: Path) -> Tuple[Optional[str], Optional[str], st
                 pkg_name = proj["name"].strip()
             if isinstance(proj.get("version"), str) and proj["version"].strip():
                 pkg_ver = proj["version"].strip()
+            if isinstance(proj.get("requires-python"), str) and proj["requires-python"].strip():
+                requires_python = proj["requires-python"].strip()
     version_path = root / "VERSION"
     if pkg_ver is None and version_path.is_file():
         v_text, v_err = _read_bounded_text(root, version_path, max_bytes=1024)
         if not v_err and v_text:
             pkg_ver = v_text.strip()
-    return pkg_name, pkg_ver, repository
+    return pkg_name, pkg_ver, repository, requires_python
 
 
 def discover_repo_dependencies(root: Path) -> Dict[str, Any]:
@@ -634,6 +637,7 @@ def discover_repo_dependencies(root: Path) -> Dict[str, Any]:
 
     package_name: Optional[str] = None
     package_version: Optional[str] = None
+    requires_python: Optional[str] = None
     declared: List[Dict[str, Any]] = []
     wellmanifest_tool: Dict[str, Any] = {}
     parse_errors: List[str] = []
@@ -656,6 +660,9 @@ def discover_repo_dependencies(root: Path) -> Dict[str, Any]:
             raw_ver = proj.get("version")
             if isinstance(raw_ver, str) and raw_ver.strip():
                 package_version = raw_ver.strip()
+            raw_req_py = proj.get("requires-python")
+            if isinstance(raw_req_py, str) and raw_req_py.strip():
+                requires_python = raw_req_py.strip()
             for raw_req in proj.get("dependencies", []) or []:
                 parsed = parse_requirement_spec(raw_req, group="dependencies")
                 if parsed:
@@ -774,6 +781,7 @@ def discover_repo_dependencies(root: Path) -> Dict[str, Any]:
         "package_name": package_name,
         "normalized_package_name": normalize_package_name(package_name) if package_name else None,
         "package_version": package_version,
+        "requires_python": requires_python,
         "clean": not dirty_lines,
         "dirty_count": len(dirty_lines),
         "has_ticket_allocator": has_allocator,
@@ -818,7 +826,7 @@ def discover_workspace_sources(workspace_root: Path) -> Dict[str, Any]:
     standards: Dict[str, Dict[str, Any]] = {}
 
     for repo_path in _discover_fleet_repositories(workspace_root, recursive=None):
-        pkg_name, pkg_ver, repo_id = _read_package_identity(repo_path)
+        pkg_name, pkg_ver, repo_id, req_py = _read_package_identity(repo_path)
         rc_head, head_sha = _git_output(repo_path, "rev-parse", "HEAD")
         head = head_sha if rc_head == 0 and re.fullmatch(r"[0-9a-f]{40}", head_sha) else None
 
@@ -829,6 +837,7 @@ def discover_workspace_sources(workspace_root: Path) -> Dict[str, Any]:
             "repository": repo_id,
             "path": str(repo_path),
             "version": pkg_ver,
+            "requires_python": req_py,
             "head_sha": head,
         }
         if repo_id:
@@ -879,38 +888,133 @@ def _compare_versions(current: Optional[str], target: Optional[str]) -> Optional
     return 0
 
 
-def fetch_pypi_latest_version(package_name: str, *, timeout: float = 10.0) -> Optional[str]:
-    """Query pypi.org strictly (no host redirect) for highest non-yanked stable SemVer release."""
+_PY_SPEC_CLAUSE_RE = re.compile(r"(==|>=|~=|!=|<=|>|<)\s*([0-9]+(?:\.[0-9]+)*)")
+_MARKER_PY_FLOOR_RE = re.compile(
+    r"""(?<![A-Za-z0-9_])python_version\s*(>=|==)\s*['"]([0-9]+(?:\.[0-9]+)*)['"]"""
+)
+
+
+def _min_python_tuple(spec: Optional[str]) -> Optional[Tuple[int, int]]:
+    """Parse minimum (major, minor) floor from a PEP 440 requires-python specifier."""
+    if not isinstance(spec, str) or not spec.strip():
+        return None
+    floors: List[Tuple[int, int]] = []
+    for op, raw_ver in _PY_SPEC_CLAUSE_RE.findall(spec):
+        parts = [int(p) for p in raw_ver.split(".")]
+        if not parts:
+            continue
+        major = parts[0]
+        minor = parts[1] if len(parts) > 1 else 0
+        if op in {">=", "==", "~="}:
+            floors.append((major, minor))
+        elif op == ">":
+            floors.append((major, minor + 1))
+    return max(floors) if floors else None
+
+
+def _marker_min_python_tuple(raw: str) -> Optional[Tuple[int, int]]:
+    """Extract minimum (major, minor) floor from a PEP 508 python_version marker."""
+    if not isinstance(raw, str) or ";" not in raw:
+        return None
+    _, marker = raw.split(";", 1)
+    floors: List[Tuple[int, int]] = []
+    for _, raw_ver in _MARKER_PY_FLOOR_RE.findall(marker):
+        parts = [int(p) for p in raw_ver.split(".")]
+        if parts:
+            floors.append((parts[0], parts[1] if len(parts) > 1 else 0))
+    return max(floors) if floors else None
+
+
+def _is_python_compatible(
+    consumer_min: Optional[Tuple[int, int]],
+    candidate_requires_python: Optional[str],
+) -> bool:
+    """Return False when candidate requires a strictly newer Python than consumer_min."""
+    if consumer_min is None:
+        return True
+    cand_min = _min_python_tuple(candidate_requires_python)
+    if cand_min is None:
+        return True
+    return cand_min <= consumer_min
+
+
+def _release_requires_python(files: List[Dict[str, Any]], fallback: Optional[str]) -> Optional[str]:
+    """Select effective requires_python for a PyPI release's distribution files."""
+    specs = [
+        f.get("requires_python").strip()
+        for f in files
+        if isinstance(f, dict) and not f.get("yanked") and isinstance(f.get("requires_python"), str) and f.get("requires_python").strip()
+    ]
+    if not specs:
+        return fallback
+    best_floor: Optional[Tuple[int, int]] = None
+    best_spec: Optional[str] = None
+    for spec in specs:
+        floor = _min_python_tuple(spec)
+        if floor is not None and (best_floor is None or floor < best_floor):
+            best_floor = floor
+            best_spec = spec
+    return best_spec or specs[0]
+
+
+def fetch_pypi_latest_compatible_version(
+    package_name: str,
+    *,
+    min_python: Optional[Tuple[int, int]] = None,
+    timeout: float = 10.0,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Query pypi.org strictly for (latest_compatible, higher_incompatible_if_any)."""
     norm = normalize_package_name(package_name)
     if not _NAME_RE.fullmatch(norm):
-        return None
+        return None, None
     url = f"https://pypi.org/pypi/{norm}/json"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             if resp.geturl() != url:
-                return None
+                return None, None
             raw = resp.read(_MAX_FILE_BYTES + 1)
     except (urllib.error.URLError, OSError, TimeoutError, ValueError):
-        return None
+        return None, None
     if len(raw) > _MAX_FILE_BYTES:
-        return None
+        return None, None
     try:
         doc = json.loads(raw.decode("utf-8"))
     except Exception:
-        return None
+        return None, None
     releases = doc.get("releases")
     if not isinstance(releases, dict):
-        return None
-    best: Optional[Tuple[Tuple[int, int, int], str]] = None
+        return None, None
+    info_doc = doc.get("info") if isinstance(doc.get("info"), dict) else {}
+    info_ver = info_doc.get("version")
+    info_req_py = info_doc.get("requires_python") if isinstance(info_doc.get("requires_python"), str) else None
+
+    best_compat: Optional[Tuple[Tuple[int, int, int], str]] = None
+    best_overall: Optional[Tuple[Tuple[int, int, int], str]] = None
     for ver, files in releases.items():
         m = _STABLE_SEMVER_RE.fullmatch(ver)
         if not m or not isinstance(files, list):
             continue
-        if any(isinstance(f, dict) and not f.get("yanked") for f in files):
-            key = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
-            if best is None or key > best[0]:
-                best = (key, ver)
-    return best[1] if best is not None else None
+        if not any(isinstance(f, dict) and not f.get("yanked") for f in files):
+            continue
+        key = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        if best_overall is None or key > best_overall[0]:
+            best_overall = (key, ver)
+        fallback = info_req_py if ver == info_ver else None
+        rel_req_py = _release_requires_python(files, fallback)
+        if _is_python_compatible(min_python, rel_req_py):
+            if best_compat is None or key > best_compat[0]:
+                best_compat = (key, ver)
+
+    compat_ver = best_compat[1] if best_compat is not None else None
+    overall_ver = best_overall[1] if best_overall is not None else None
+    higher_incompat = overall_ver if (overall_ver and overall_ver != compat_ver) else None
+    return compat_ver, higher_incompat
+
+
+def fetch_pypi_latest_version(package_name: str, *, timeout: float = 10.0) -> Optional[str]:
+    """Query pypi.org strictly (no host redirect) for highest non-yanked stable SemVer release."""
+    ver, _ = fetch_pypi_latest_compatible_version(package_name, min_python=None, timeout=timeout)
+    return ver
 
 
 def check_dependency_updates(root: Path) -> List[Finding]:
@@ -1058,15 +1162,17 @@ def audit_repository_dependencies(
     pkg_filter = {normalize_package_name(p) for p in target_packages} if target_packages else None
     eval_now = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
+    repo_min_py = _min_python_tuple(info.get("requires_python"))
     stale_dependencies: List[Dict[str, Any]] = []
-    pypi_cache: Dict[str, Optional[str]] = {}
+    pypi_cache: Dict[Tuple[str, Optional[Tuple[int, int]]], Tuple[Optional[str], Optional[str]]] = {}
 
-    def _pypi_for(norm: str) -> Optional[str]:
+    def _pypi_for(norm: str, min_py: Optional[Tuple[int, int]]) -> Tuple[Optional[str], Optional[str]]:
         if not include_pypi:
-            return None
-        if norm not in pypi_cache:
-            pypi_cache[norm] = fetch_pypi_latest_version(norm)
-        return pypi_cache[norm]
+            return None, None
+        cache_key = (norm, min_py)
+        if cache_key not in pypi_cache:
+            pypi_cache[cache_key] = fetch_pypi_latest_compatible_version(norm, min_python=min_py)
+        return pypi_cache[cache_key]
 
     seen_norms: set[str] = set()
     for req in info["declared"]:
@@ -1076,24 +1182,31 @@ def audit_repository_dependencies(
         seen_norms.add(norm)
         locked = info["locked"].get(norm)
         target_ws = ws_pkgs.get(norm) or (ws_repos.get(req["repository"]) if req.get("repository") else None)
-        pypi_ver = None if req["kind"] == "git-pin" else _pypi_for(norm)
+        marker_min_py = _marker_min_python_tuple(req.get("raw", ""))
+        effective_min_py = max(p for p in (repo_min_py, marker_min_py) if p is not None) if (repo_min_py or marker_min_py) else None
+        ws_python_ok = _is_python_compatible(effective_min_py, target_ws.get("requires_python")) if target_ws else True
+        pypi_ver, incompat_pypi_ver = (None, None) if req["kind"] == "git-pin" else _pypi_for(norm, effective_min_py)
 
-        target_ver = (target_ws or {}).get("version") or pypi_ver
+        target_ver = ((target_ws or {}).get("version") or pypi_ver) if ws_python_ok else pypi_ver
         target_sha = (target_ws or {}).get("head_sha")
         cur_locked_ver = locked.get("version") if locked else req.get("version")
         cur_git_rev = (locked.get("git_rev") if locked and locked.get("git_rev") else req.get("git_rev"))
 
         reasons: List[str] = []
-        if target_ws and req["kind"] == "git-pin" and target_sha and cur_git_rev and not target_sha.startswith(cur_git_rev) and cur_git_rev != target_sha:
+        if ws_python_ok and target_ws and req["kind"] == "git-pin" and target_sha and cur_git_rev and not target_sha.startswith(cur_git_rev) and cur_git_rev != target_sha:
             reasons.append("DEP-GIT-PIN-BEHIND")
         if target_ver and cur_locked_ver and _compare_versions(cur_locked_ver, target_ver) == -1:
             if locked:
-                reasons.append("DEP-PIN-BEHIND-WORKSPACE" if target_ws else "DEP-LOCK-BEHIND-PYPI")
+                reasons.append("DEP-PIN-BEHIND-WORKSPACE" if (target_ws and ws_python_ok) else "DEP-LOCK-BEHIND-PYPI")
             elif req["kind"] == "exact":
                 reasons.append("DEP-EXACT-PIN-BEHIND")
             elif req["kind"] == "constraint":
                 reasons.append("DEP-FLOOR-BEHIND")
-        if target_ws and pypi_ver and target_ws.get("version") and _compare_versions(pypi_ver, target_ws["version"]) == -1:
+        if not ws_python_ok:
+            reasons.append("DEP-PYTHON-INCOMPATIBLE")
+        elif incompat_pypi_ver and (not target_ver or _compare_versions(cur_locked_ver, target_ver) != -1):
+            reasons.append("DEP-PYTHON-INCOMPATIBLE")
+        if target_ws and ws_python_ok and pypi_ver and target_ws.get("version") and _compare_versions(pypi_ver, target_ws["version"]) == -1:
             reasons.append("DEP-PYPI-STALE-VS-SOURCE")
 
         if reasons:
@@ -1109,7 +1222,10 @@ def audit_repository_dependencies(
                 "workspace_version": target_ws["version"] if target_ws else None,
                 "workspace_head_sha": target_sha,
                 "workspace_repository": target_ws["repository"] if target_ws else None,
+                "workspace_python_compatible": ws_python_ok,
+                "target_requires_python": target_ws.get("requires_python") if target_ws else None,
                 "pypi_version": pypi_ver,
+                "incompatible_pypi_version": incompat_pypi_ver,
                 "reasons": reasons,
             })
 
@@ -1120,8 +1236,9 @@ def audit_repository_dependencies(
             continue
         locked = info["locked"].get(norm)
         target_ws = ws_pkgs.get(norm)
-        pypi_ver = _pypi_for(norm)
-        target_ver = pypi_ver or (target_ws or {}).get("version")
+        ws_python_ok = _is_python_compatible(repo_min_py, target_ws.get("requires_python")) if target_ws else True
+        pypi_ver, _ = _pypi_for(norm, repo_min_py)
+        target_ver = pypi_ver or (target_ws.get("version") if (target_ws and ws_python_ok) else None)
         if locked and target_ver and _compare_versions(locked.get("version"), target_ver) == -1:
             stale_dependencies.append({
                 "name": entry["name"],
@@ -1135,8 +1252,11 @@ def audit_repository_dependencies(
                 "workspace_version": target_ws["version"] if target_ws else None,
                 "workspace_head_sha": (target_ws or {}).get("head_sha"),
                 "workspace_repository": entry.get("repository"),
+                "workspace_python_compatible": ws_python_ok,
+                "target_requires_python": target_ws.get("requires_python") if target_ws else None,
                 "pypi_version": pypi_ver,
-                "reasons": ["DEP-PIN-BEHIND-WORKSPACE" if target_ws else "DEP-LOCK-BEHIND-PYPI"],
+                "incompatible_pypi_version": None,
+                "reasons": ["DEP-PIN-BEHIND-WORKSPACE" if (target_ws and ws_python_ok) else "DEP-LOCK-BEHIND-PYPI"],
             })
 
     # Check standard-version drift against new-project.
@@ -1214,8 +1334,9 @@ def build_dependency_update_plan(
     plans: List[Dict[str, Any]] = []
 
     for item in audit_report.get("stale_dependencies", []):
+        ws_compat = item.get("workspace_python_compatible", True)
         cur_ver = item.get("locked_version") or item.get("declared_version") or "0.0.0"
-        cand_ver = item.get("workspace_version") or item.get("pypi_version")
+        cand_ver = item.get("pypi_version") if not ws_compat else (item.get("workspace_version") or item.get("pypi_version"))
         if not cand_ver:
             continue
         cur_pin_kind = "git-sha1" if item.get("locked_git_rev") or item.get("declared_git_rev") else "sha256"
@@ -1224,7 +1345,7 @@ def build_dependency_update_plan(
             if cur_pin_kind == "git-sha1"
             else hashlib.sha256(f"{item['normalized']}=={cur_ver}".encode("utf-8")).hexdigest()
         )
-        cand_pin_kind = "git-sha1" if item.get("workspace_head_sha") else "sha256"
+        cand_pin_kind = "git-sha1" if (ws_compat and item.get("workspace_head_sha")) else "sha256"
         cand_pin_digest = (
             item["workspace_head_sha"]
             if cand_pin_kind == "git-sha1"
@@ -1241,7 +1362,7 @@ def build_dependency_update_plan(
                 "name": item["normalized"],
                 "source": (
                     f"https://github.com/{item['workspace_repository']}"
-                    if item.get("workspace_repository")
+                    if (ws_compat and item.get("workspace_repository"))
                     else "https://pypi.org/simple"
                 ),
             },
@@ -1474,10 +1595,22 @@ def apply_worktree_dependency_updates(
     )
     replacements: Dict[str, Dict[str, Any]] = {}
     for item in audit["stale_dependencies"]:
-        ver = item.get("pypi_version") if include_pypi and item.get("pypi_version") else item.get("workspace_version")
+        ws_compat = item.get("workspace_python_compatible", True)
+        if not ws_compat and not item.get("pypi_version"):
+            continue
+        ver = (
+            item.get("pypi_version")
+            if (include_pypi and item.get("pypi_version")) or not ws_compat
+            else item.get("workspace_version")
+        )
+        cur_ver = item.get("locked_version") or item.get("declared_version")
+        if not ver and not (ws_compat and item.get("workspace_head_sha")):
+            continue
+        if ver and cur_ver and _compare_versions(cur_ver, ver) != -1 and not (ws_compat and item.get("declaration_kind") == "git-pin"):
+            continue
         replacements[item["normalized"]] = {
             "version": ver,
-            "workspace_head_sha": item.get("workspace_head_sha"),
+            "workspace_head_sha": item.get("workspace_head_sha") if ws_compat else None,
         }
 
     planned_changes: List[Dict[str, Any]] = []

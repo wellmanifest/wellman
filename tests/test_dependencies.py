@@ -320,3 +320,40 @@ def test_discover_workspace_sources_handles_mixed_direct_and_org_dirs(tmp_path: 
     assert "wellman" in ws_sources["packages"]
     assert "stray" in ws_sources["packages"]
 
+
+def test_worktree_sync_allows_uncommitted_ticket_carriers_but_blocks_unrelated_dirty(tmp_path: Path):
+    ws = tmp_path / "ws"
+    wm = ws / "wellmanifest" / "wellman"
+    _git_init(wm, "git@github.com:wellmanifest/wellman.git")
+    (wm / "pyproject.toml").write_text('[project]\nname = "wellman"\nversion = "0.24.0"\n', encoding="utf-8")
+    _git_commit(wm, "release 0.24.0")
+
+    app = ws / "acme" / "svc"
+    _git_init(app, "git@github.com:acme/svc.git")
+    (app / "project").mkdir()
+    (app / "project" / "new-ticket.sh").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (app / "project" / "TICKETS.md").write_text("# Tickets\n", encoding="utf-8")
+    (app / "pyproject.toml").write_text(
+        '[project]\nname = "svc"\nversion = "0.1.0"\ndependencies = ["wellman>=0.20.35"]\n',
+        encoding="utf-8",
+    )
+    _git_commit(app, "init")
+
+    wt = tmp_path / "wt-ticket-002"
+    subprocess.run(["git", "-C", str(app), "worktree", "add", "-q", "-b", "ticket/002-deps", str(wt), "main"], check=True)
+    (wt / "project" / "TICKETS.md").write_text("# Tickets\n- ticket-002\n", encoding="utf-8")
+    (wt / "project" / "ticket-002").mkdir()
+    (wt / "project" / "ticket-002" / "intent.json").write_text("{}\n", encoding="utf-8")
+
+    ws_sources = discover_workspace_sources(ws)
+    ok = apply_worktree_dependency_updates(wt, workspace_sources=ws_sources, apply=True)
+    assert ok["applied"] is True
+    assert not ok["blockers"]
+    assert '"wellman>=0.24.0"' in (wt / "pyproject.toml").read_text(encoding="utf-8")
+
+    (wt / "src_dirty.py").write_text("x = 1\n", encoding="utf-8")
+    blocked = apply_worktree_dependency_updates(wt, workspace_sources=ws_sources, apply=True)
+    assert blocked["applied"] is False
+    assert any("unrelated dirty" in b for b in blocked["blockers"])
+
+

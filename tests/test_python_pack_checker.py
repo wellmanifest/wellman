@@ -298,3 +298,39 @@ def test_runner_run_all_auto_activates_python_pack(tmp_path: Path) -> None:
     )
     strict_codes = [(f.code, f.severity) for f in ConformanceRunner(tmp_path).run_all()]
     assert ("PYTHON-GOAL-001", "ERROR") in strict_codes
+
+
+def test_cli_entrypoint_resolves_under_setuptools_find_where_roots(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo-pkg"\nversion = "0.1.0"\n\n'
+        '[project.scripts]\ndaily = "extra_pkg.daily:main"\nlost = "nowhere_pkg.cli:main"\n\n'
+        '[tool.setuptools.packages.find]\nwhere = ["src", "packages/extra", "../outside"]\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "packages" / "extra" / "extra_pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_bytes(b"")
+    (pkg / "daily.py").write_text('def main():\n    return "--version"\n', encoding="utf-8")
+    outside = tmp_path.parent / "outside" / "nowhere_pkg"
+    outside.mkdir(parents=True)
+    (outside / "__init__.py").write_bytes(b"")
+    (outside / "cli.py").write_text('def main():\n    return "--version"\n', encoding="utf-8")
+
+    errors = [f for f in check_python_pack(tmp_path) if f.code == "PYTHON-DIST-002" and f.severity == "ERROR"]
+    assert not any("daily" in f.message for f in errors)
+    assert any("'lost' points to missing module 'nowhere_pkg.cli'" in f.message for f in errors)
+
+
+def test_cli_entrypoint_resolves_under_package_dir_root(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo-pkg"\nversion = "0.1.0"\n\n'
+        '[project.scripts]\ndemo = "lib_pkg.cli:main"\n\n'
+        '[tool.setuptools.package-dir]\n"" = "lib"\n',
+        encoding="utf-8",
+    )
+    pkg = tmp_path / "lib" / "lib_pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_bytes(b"")
+    (pkg / "cli.py").write_text('def main():\n    return "--version"\n', encoding="utf-8")
+
+    assert not [f for f in check_python_pack(tmp_path) if f.code == "PYTHON-DIST-002" and f.severity == "ERROR"]

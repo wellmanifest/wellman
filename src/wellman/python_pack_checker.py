@@ -472,11 +472,42 @@ def _discover_source_packages(root: Path, doc: Dict[str, Any]) -> List[Tuple[str
     return packages
 
 
-def _resolve_module_file(root: Path, module_path: str) -> Optional[Path]:
+def _source_roots(root: Path, doc: Optional[Dict[str, Any]]) -> List[Path]:
+    """Directories that hold top-level packages: setuptools ``packages.find.where`` and the ``""`` entry of
+    ``package-dir`` (both relative to the project root and never escaping it), then ``src/`` and the root."""
+    declared: List[str] = []
+    tool = doc.get("tool") if isinstance(doc, dict) else None
+    setuptools_cfg = tool.get("setuptools") if isinstance(tool, dict) else None
+    if isinstance(setuptools_cfg, dict):
+        packages = setuptools_cfg.get("packages")
+        find = packages.get("find") if isinstance(packages, dict) else None
+        where = find.get("where") if isinstance(find, dict) else None
+        if isinstance(where, str):
+            declared.append(where)
+        elif isinstance(where, list):
+            declared.extend(w for w in where if isinstance(w, str))
+        package_dir = setuptools_cfg.get("package-dir")
+        if isinstance(package_dir, dict) and isinstance(package_dir.get(""), str):
+            declared.append(package_dir[""])
+    roots: List[Path] = []
+    for rel in declared:
+        parts = Path(rel).parts
+        if Path(rel).is_absolute() or ".." in parts:
+            continue
+        candidate = root.joinpath(*parts) if parts else root
+        if candidate not in roots:
+            roots.append(candidate)
+    for default in (root / "src", root):
+        if default not in roots:
+            roots.append(default)
+    return roots
+
+
+def _resolve_module_file(root: Path, module_path: str, doc: Optional[Dict[str, Any]] = None) -> Optional[Path]:
     parts = module_path.split(".")
     if any(not p or p in {".", ".."} for p in parts):
         return None
-    for prefix in (root / "src", root):
+    for prefix in _source_roots(root, doc):
         pkg_init = prefix.joinpath(*parts, "__init__.py")
         if pkg_init.is_file() and not _has_symlink_component(root, pkg_init):
             return pkg_init
@@ -534,7 +565,7 @@ def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
             ))
             continue
         mod_name, attr_name = target.strip().split(":", 1)
-        mod_file = _resolve_module_file(root, mod_name)
+        mod_file = _resolve_module_file(root, mod_name, doc)
         if mod_file is None:
             findings.append(Finding(
                 code="PYTHON-DIST-002",

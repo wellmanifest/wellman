@@ -18,7 +18,7 @@ import ast
 import re
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Set, Tuple
 
 try:
     import tomllib  # Python 3.11+
@@ -553,13 +553,49 @@ def _resolve_module_file(root: Path, module_path: str, doc: Optional[Dict[str, A
     return None
 
 
+def _is_main_guard(test: ast.expr) -> bool:
+    """Return True when ``test`` checks ``__name__ == '__main__'``."""
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1 or not isinstance(test.ops[0], ast.Eq):
+        return False
+    if len(test.comparators) != 1:
+        return False
+    left, right = test.left, test.comparators[0]
+    return (
+        isinstance(left, ast.Name)
+        and left.id == "__name__"
+        and isinstance(right, ast.Constant)
+        and right.value == "__main__"
+    ) or (
+        isinstance(right, ast.Name)
+        and right.id == "__name__"
+        and isinstance(left, ast.Constant)
+        and left.value == "__main__"
+    )
+
+
+def _iter_module_level_statements(stmts: Sequence[ast.stmt]) -> Iterator[ast.stmt]:
+    """Yield statements evaluated in module global scope (try/if/with), skipping functions/classes/__main__."""
+    try_types = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+    for node in stmts:
+        yield node
+        if isinstance(node, try_types):
+            for branch in (node.body, *(handler.body for handler in node.handlers), node.orelse, node.finalbody):
+                yield from _iter_module_level_statements(branch)
+        elif isinstance(node, ast.If):
+            if not _is_main_guard(node.test):
+                yield from _iter_module_level_statements(node.body)
+            yield from _iter_module_level_statements(node.orelse)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            yield from _iter_module_level_statements(node.body)
+
+
 def _module_defines_symbol(source_text: str, attr_chain: str) -> bool:
     top_attr = attr_chain.split(".", 1)[0]
     try:
         tree = ast.parse(source_text)
     except SyntaxError:
         return False
-    for node in tree.body:
+    for node in _iter_module_level_statements(tree.body):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == top_attr:
             return True
         if isinstance(node, ast.Assign):
@@ -635,7 +671,7 @@ def _resolve_reexported_module_source(
         tree = ast.parse(source_text)
     except SyntaxError:
         return None
-    for node in tree.body:
+    for node in _iter_module_level_statements(tree.body):
         if not isinstance(node, ast.ImportFrom):
             continue
         if not any((alias.asname or alias.name) == top_attr for alias in node.names):
@@ -674,7 +710,7 @@ def _called_helper_exposes_version_flag(
         return False
     top_pkg = mod_name.split(".", 1)[0]
     imported_targets: Dict[str, Set[str]] = {}
-    for node in tree.body:
+    for node in _iter_module_level_statements(tree.body):
         if not isinstance(node, ast.ImportFrom):
             continue
         target_mod = _resolve_import_from_module(mod_name, mod_file, node)

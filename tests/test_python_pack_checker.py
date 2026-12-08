@@ -502,3 +502,56 @@ def test_python_dist_002_follows_called_same_package_helper(tmp_path: Path) -> N
         "def parse_basic():\n    return []\n\ndef unrelated_version():\n    return '--version'\n",
     )
     assert len(uncalled_sibling_fn) == 1 and uncalled_sibling_fn[0].severity == "WARNING"
+
+
+def test_python_dist_002_recognizes_module_level_compound_definitions(tmp_path: Path) -> None:
+    def _build_pkg(name: str, cli_src: str, extra_files: Optional[Dict[str, str]] = None) -> List[Any]:
+        case_dir = tmp_path / name
+        pkg_dir = case_dir / "demo_pkg"
+        pkg_dir.mkdir(parents=True)
+        (case_dir / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+        (case_dir / "pyproject.toml").write_text(
+            '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+            '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n\n'
+            '[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
+            encoding="utf-8",
+        )
+        (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+        (pkg_dir / "__init__.py").write_bytes(b"")
+        (pkg_dir / "cli.py").write_text(cli_src, encoding="utf-8")
+        for rel_name, content in (extra_files or {}).items():
+            (pkg_dir / rel_name).write_text(content, encoding="utf-8")
+        return [f for f in check_python_pack(case_dir) if f.code == "PYTHON-DIST-002"]
+
+    assert _build_pkg(
+        "try_except_with_version",
+        "try:\n    import optdep\n    def main():\n        return '--version'\n"
+        "except ImportError:\n    def main():\n        return 1\n",
+    ) == []
+    try_no_version = _build_pkg(
+        "try_except_without_version",
+        "try:\n    import optdep\n    def main():\n        return 0\n"
+        "except ImportError:\n    def main():\n        return 1\n",
+    )
+    assert len(try_no_version) == 1 and try_no_version[0].severity == "WARNING"
+    assert _build_pkg(
+        "if_else_module_level",
+        "FLAG = True\nif FLAG:\n    def main():\n        return '--version'\n"
+        "else:\n    def main():\n        return 1\n",
+    ) == []
+    assert _build_pkg(
+        "try_reexport",
+        "try:\n    from demo_pkg.real_cli import main\n"
+        "except ImportError:\n    def main():\n        return 1\n",
+        extra_files={"real_cli.py": "def main():\n    return '--version'\n"},
+    ) == []
+    main_guard = _build_pkg(
+        "main_guard_only",
+        "if __name__ == '__main__':\n    def main():\n        return '--version'\n",
+    )
+    assert len(main_guard) == 1 and main_guard[0].severity == "ERROR" and "target 'main' is not defined" in main_guard[0].message
+    nested_func = _build_pkg(
+        "nested_func_only",
+        "def outer():\n    def main():\n        return '--version'\n",
+    )
+    assert len(nested_func) == 1 and nested_func[0].severity == "ERROR" and "target 'main' is not defined" in nested_func[0].message

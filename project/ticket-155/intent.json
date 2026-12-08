@@ -1,0 +1,31 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-155",
+  "summary": "add-semver-bump-gate-and-helper-cli",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-155/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/cli.py",
+    "src/wellman/domain_pack_checkers.py",
+    "src/wellman/registry.py",
+    "src/wellman/schemas/bump-policy.schema.json",
+    "src/wellman/semver_bump.py",
+    "tests/test_cli.py",
+    "tests/test_domain_pack_checkers.py",
+    "tests/test_semver_bump.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

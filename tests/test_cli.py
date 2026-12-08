@@ -1397,3 +1397,12 @@ def test_pyproject_declares_jsonschema_and_deployment_check_runs(tmp_path):
     assert not any(f["code"] == "GOV-DEPLOYMENT-CHECKER-UNAVAILABLE" for f in report["findings"])
 
 
+def test_semver_cli_subcommands_registered(tmp_path, capsys):
+    assert main(["semver", "check-bump", "--root", str(tmp_path), "--base", "main", "--json"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert main(["bump", "--root", str(tmp_path), "--allow-main", "--dry-run", "--json"]) == 1
+    bump_payload = json.loads(capsys.readouterr().out)
+    assert bump_payload["ok"] is False
+
+

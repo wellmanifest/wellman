@@ -111,10 +111,10 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
     ),
     "wellmanifest/semver": StandardPack(
         id="wellmanifest/semver", name="Semantic versioning for heterogeneous releases",
-        owner="wellmanifest/semver", description="Separate SemVer for system, host, firmware and packages with binary identity, commit-artifact SHA-256 pairing, safe-state and OTA rollback rules",
+        owner="wellmanifest/semver", description="Separate SemVer for system, host, firmware and packages with binary identity, commit-artifact SHA-256 pairing, safe-state, OTA rollback, and material-change bump policy (SEMVER-025/026)",
         minimum_level="S1", execution_model="local-conformance",
         owns=["release version contracts"], excludes=["execution authority", "flashing or deployment", "verified runtime conformance"],
-        schemas=['schemas/embedded-release.schema.json', 'schemas/hardware-matrix.schema.json', 'schemas/pipeline-run.schema.json'], docs_url="https://github.com/wellmanifest/semver",
+        schemas=['schemas/embedded-release.schema.json', 'schemas/hardware-matrix.schema.json', 'schemas/pipeline-run.schema.json', 'schemas/bump-policy.schema.json'], docs_url="https://github.com/wellmanifest/semver",
     ),
     "wellmanifest/python": StandardPack(
         id="wellmanifest/python", name="Python runtime, distribution lifecycle and build parity",

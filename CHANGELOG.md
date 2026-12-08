@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.23.8] - 2026-12-08
+
+### Added
+- Validate `wellmanifest.service-update-policy/v1` descriptors and semantic invariants in `wellman.deployment_check` (`ticket-151`).
+- Register `sorust`, `scope`, `webpage`, and `usermanual` standards and S1 checkers (`ticket-149`).
+
+### Changed
+- Enhance manifest router defaults in `wellman adopt` and `wellman recommend` (`ticket-150`).
+- Bump `wellman` release metadata to `0.23.8` (`ticket-152`).
+
 ## [0.23.7] - 2026-12-08
 
 ### Fixed

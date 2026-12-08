@@ -777,10 +777,18 @@ def _replace_carrier_text(text: str, spec: Dict[str, Any], new_version: str) -> 
 
     if fmt == "json-version":
         field = str(key or "version")
-        pat = re.compile(rf'(^([ \t]*)"{re.escape(field)}"\s*:\s*")([^"]*)(")', re.MULTILINE)
-        if not pat.search(text):
+        try:
+            doc = _load_unique_json_text(text)
+        except Exception as exc:
+            return text, f"invalid JSON in {path_label}: {exc}"
+        cur_val = doc.get(field)
+        if not isinstance(cur_val, str):
             return text, f"{path_label} missing \"{field}\" JSON property"
-        return pat.sub(lambda m: f"{m.group(1)}{new_version}{m.group(4)}", text, count=1), None
+        pat = re.compile(rf'("{re.escape(field)}"\s*:\s*"){re.escape(cur_val)}(")')
+        new_text, n = pat.subn(lambda m: f"{m.group(1)}{new_version}{m.group(2)}", text, count=1)
+        if n == 0:
+            return text, f"{path_label} missing \"{field}\" JSON property"
+        return new_text, None
 
     if fmt == "toml-project":
         lines = text.splitlines(keepends=True)

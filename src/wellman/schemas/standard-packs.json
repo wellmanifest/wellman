@@ -748,6 +748,51 @@
         "unverified auto-merge",
         "verified runtime conformance"
       ]
+    },
+    {
+      "id": "wellmanifest/sorust",
+      "owns": [
+        "dual-artifact compiled python and rust cdylib packaging",
+        "C ABI v1 artifact verification"
+      ],
+      "excludes": [
+        "execution authority",
+        "publisher trust signing",
+        "verified runtime conformance"
+      ]
+    },
+    {
+      "id": "wellmanifest/scope",
+      "owns": [
+        "canonical scope URI bindings",
+        "derived service scope separation"
+      ],
+      "excludes": [
+        "execution authority",
+        "verified runtime conformance"
+      ]
+    },
+    {
+      "id": "wellmanifest/webpage",
+      "owns": [
+        "whole-site webpage contract",
+        "UX and accessibility audit rules"
+      ],
+      "excludes": [
+        "execution authority",
+        "verified runtime conformance"
+      ]
+    },
+    {
+      "id": "wellmanifest/usermanual",
+      "owns": [
+        "CQRS user manual contract",
+        "manual-to-runtime drift validation"
+      ],
+      "excludes": [
+        "execution authority",
+        "verified runtime conformance"
+      ]
     }
   ]
 }

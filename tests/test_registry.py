@@ -157,3 +157,27 @@ def test_conformance_pack_standards_registered_as_local_conformance(tmp_path, ca
         report = json.loads(capsys.readouterr().out)
         assert all(f["code"] != "GOV-STANDARD-NOT-IMPLEMENTED" for f in report["findings"])
         assert any(f["code"] == missing_code for f in report["findings"])
+
+
+def test_sorust_scope_webpage_usermanual_registered_as_local_conformance(tmp_path, capsys):
+    import json
+    from wellman.cli import main
+
+    expected = {
+        "sorust": (["wellmanifest/python", "wellmanifest/semver"], "SORUST-CFG-001"),
+        "scope": ([], "GOV-SCOPE-MISSING"),
+        "webpage": ([], "GOV-WEBPAGE-MISSING"),
+        "usermanual": (["wellmanifest/docs"], "GOV-USERMANUAL-MISSING"),
+    }
+    for alias, (requires, missing_code) in expected.items():
+        canonical = f"wellmanifest/{alias}"
+        pack = get_standard(alias)
+        assert pack is not None and get_standard(canonical) is pack
+        assert pack.id == canonical
+        assert pack.minimum_level == "S1"
+        assert pack.execution_model == "local-conformance"
+        assert pack.requires == requires
+        assert main(["check", "--standard", canonical, "--root", str(tmp_path), "--json"]) == 1
+        report = json.loads(capsys.readouterr().out)
+        assert all(f["code"] != "GOV-STANDARD-NOT-IMPLEMENTED" for f in report["findings"])
+        assert any(f["code"] == missing_code for f in report["findings"])

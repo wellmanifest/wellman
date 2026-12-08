@@ -460,3 +460,45 @@ def test_python_dist_002_follows_single_hop_reexport(tmp_path: Path) -> None:
         "def main():\n    return 'no flag here'\n",
     )
     assert len(missing) == 1 and missing[0].severity == "WARNING"
+
+
+def test_python_dist_002_follows_called_same_package_helper(tmp_path: Path) -> None:
+    def _build_pkg(name: str, cli_src: str, helper_src: str) -> List[Any]:
+        case_dir = tmp_path / name
+        pkg_dir = case_dir / "demo_pkg"
+        pkg_dir.mkdir(parents=True)
+        (case_dir / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+        (case_dir / "pyproject.toml").write_text(
+            '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+            '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n\n'
+            '[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
+            encoding="utf-8",
+        )
+        (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+        (pkg_dir / "__init__.py").write_bytes(b"")
+        (pkg_dir / "cli.py").write_text(cli_src, encoding="utf-8")
+        (pkg_dir / "cli_flags.py").write_text(helper_src, encoding="utf-8")
+        return [f for f in check_python_pack(case_dir) if f.code == "PYTHON-DIST-002"]
+
+    assert _build_pkg(
+        "abs_helper_called",
+        "from demo_pkg.cli_flags import parse_flags\n\ndef main():\n    return parse_flags()\n",
+        "def parse_flags():\n    return '--version'\n",
+    ) == []
+    assert _build_pkg(
+        "rel_helper_called",
+        "import argparse\nfrom .cli_flags import build_parser\n\ndef main():\n    return build_parser().parse_args()\n",
+        "import argparse\ndef build_parser():\n    p = argparse.ArgumentParser()\n    p.add_argument('--version', action='version', version='1.0.0')\n    return p\n",
+    ) == []
+    unused_reexport = _build_pkg(
+        "unused_helper_reexport",
+        "from .cli_flags import parse_flags  # noqa: F401\n\ndef main():\n    return 0\n",
+        "def parse_flags():\n    return '--version'\n",
+    )
+    assert len(unused_reexport) == 1 and unused_reexport[0].severity == "WARNING"
+    uncalled_sibling_fn = _build_pkg(
+        "uncalled_sibling_fn",
+        "from .cli_flags import parse_basic\n\ndef main():\n    return parse_basic()\n",
+        "def parse_basic():\n    return []\n\ndef unrelated_version():\n    return '--version'\n",
+    )
+    assert len(uncalled_sibling_fn) == 1 and uncalled_sibling_fn[0].severity == "WARNING"

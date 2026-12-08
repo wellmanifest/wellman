@@ -334,3 +334,53 @@ def test_cli_entrypoint_resolves_under_package_dir_root(tmp_path: Path) -> None:
     (pkg / "cli.py").write_text('def main():\n    return "--version"\n', encoding="utf-8")
 
     assert not [f for f in check_python_pack(tmp_path) if f.code == "PYTHON-DIST-002" and f.severity == "ERROR"]
+
+
+
+def test_python_dist_001_accepts_equivalent_semver_and_pep440_dev_versions(tmp_path: Path) -> None:
+    for file_ver, pkg_ver in (
+        ("0.1.0-dev", "0.1.0.dev0"),
+        ("0.3.0-dev", "0.3.0.dev0"),
+        ("1.2.3-rc.1", "1.2.3rc1"),
+        ("1.2.3-alpha.2", "1.2.3a2"),
+        ("1.2.3-beta-0", "1.2.3b0"),
+    ):
+        case_dir = tmp_path / file_ver.replace(".", "_")
+        case_dir.mkdir()
+        (case_dir / "VERSION").write_text(file_ver + "\n", encoding="utf-8")
+        (case_dir / "pyproject.toml").write_text(
+            f'[project]\nname = "demo-pkg"\nversion = "{pkg_ver}"\n',
+            encoding="utf-8",
+        )
+        (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+        pkg = case_dir / "demo_pkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_bytes(b"")
+        _make_wheel(
+            case_dir / "dist" / f"demo_pkg-{pkg_ver}-py3-none-any.whl",
+            pkg_name="demo_pkg",
+            version=pkg_ver,
+            files={"demo_pkg/__init__.py": b""},
+        )
+
+        assert check_python_pack(case_dir) == []
+
+
+def test_python_dist_001_rejects_non_equivalent_prerelease_or_numeric_versions(tmp_path: Path) -> None:
+    for idx, (file_ver, pkg_ver) in enumerate((
+        ("0.8.1", "0.1.0.dev0"),
+        ("0.2.0-dev", "0.1.0.dev0"),
+        ("0.1.0-dev.1", "0.1.0.dev2"),
+    )):
+        case_dir = tmp_path / f"mismatch_{idx}"
+        case_dir.mkdir()
+        (case_dir / "VERSION").write_text(file_ver + "\n", encoding="utf-8")
+        (case_dir / "pyproject.toml").write_text(
+            f'[project]\nname = "demo-pkg"\nversion = "{pkg_ver}"\n',
+            encoding="utf-8",
+        )
+        (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+
+        findings = check_python_pack(case_dir)
+        assert [f.code for f in findings] == ["PYTHON-DIST-001"]
+        assert "version_mismatch" in findings[0].message

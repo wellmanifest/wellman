@@ -38,6 +38,41 @@ _SKIP_DIRS = frozenset({
     "tests", "test",
 })
 _ENTRYPOINT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*):([A-Za-z_][A-Za-z0-9_.]*)$")
+_SEMVER_PRERELEASE_RE = re.compile(
+    r"^(?P<release>\d+(?:\.\d+)*)"
+    r"(?:[-._]?(?P<label>dev|alpha|a|beta|b|rc)(?:[-._]?(?P<num>\d+))?)?"
+    r"(?:\+(?P<local>[A-Za-z0-9._-]+))?$",
+    re.IGNORECASE,
+)
+
+
+def _normalize_version_for_compare(raw: str) -> str:
+    """Normalize equivalent SemVer and PEP 440 pre-release strings for parity checks."""
+    text = raw.strip()
+    match = _SEMVER_PRERELEASE_RE.fullmatch(text)
+    if not match:
+        return text
+    release = match.group("release")
+    label = (match.group("label") or "").lower()
+    num = match.group("num")
+    local = match.group("local")
+    suffix = ""
+    if label == "dev":
+        suffix = f".dev{int(num) if num is not None else 0}"
+    elif label in ("alpha", "a"):
+        suffix = f"a{int(num) if num is not None else 0}"
+    elif label in ("beta", "b"):
+        suffix = f"b{int(num) if num is not None else 0}"
+    elif label == "rc":
+        suffix = f"rc{int(num) if num is not None else 0}"
+    if local:
+        suffix += f"+{local.lower()}"
+    return f"{release}{suffix}"
+
+
+def _versions_equivalent(left: str, right: str) -> bool:
+    """Return True when two version strings match literally or after PEP 440 normalization."""
+    return left == right or _normalize_version_for_compare(left) == _normalize_version_for_compare(right)
 
 
 def _has_symlink_component(root: Path, candidate: Path) -> bool:
@@ -715,7 +750,7 @@ def _check_dist_wheels(
             remediation="Rebuild wheel with `python -m build --wheel`.",
         )]
 
-    if declared_version and wheel_ver and wheel_ver != declared_version:
+    if declared_version and wheel_ver and not _versions_equivalent(wheel_ver, declared_version):
         findings.append(Finding(
             code="PYTHON-DIST-001",
             message=(
@@ -806,7 +841,7 @@ def check_python_pack(root: Path, *, require_goal_config: bool = True) -> List[F
             ))
         else:
             file_version = ver_raw.decode("utf-8", errors="replace").strip()
-            if declared_version and file_version and declared_version != file_version:
+            if declared_version and file_version and not _versions_equivalent(declared_version, file_version):
                 findings.append(Finding(
                     code="PYTHON-DIST-001",
                     message=(

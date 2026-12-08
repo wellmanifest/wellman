@@ -780,8 +780,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     from wellman.execution import add_parser as add_execution_parser
     from wellman.dependencies import add_fleet_deps_parser, add_parser as add_deps_parser
+    from wellman.semver_bump import add_parser as add_semver_parser
     add_execution_parser(subparsers)
     add_deps_parser(subparsers)
+    add_semver_parser(subparsers)
 
     # check
     p_check = subparsers.add_parser("check", help="Check standards compliance")

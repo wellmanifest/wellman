@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from wellman.validator import Finding
 
@@ -258,6 +258,10 @@ def _validate_semver_document(doc: Dict[str, Any], rel: str) -> List[Finding]:
                 ):
                     findings.append(_err("SEMVER-004", f"{rel} profiles[{idx}] missing board/SoC/semver range.", rel,
                                          "Declare profile_id, board_model, soc, and supported_firmware_semver_range."))
+    elif schema == "wellmanifest.semver/bump-policy/v1":
+        from wellman.semver_bump import validate_bump_policy_doc
+
+        findings.extend(validate_bump_policy_doc(doc, rel))
     else:
         findings.append(_err("GOV-SEMVER-SCHEMA-INVALID", f"{rel} declares unsupported SemVer schema '{schema}'.", rel,
                              "Use a canonical wellmanifest.semver/*/v1 schema."))
@@ -293,6 +297,7 @@ def check_semver_pack(root: Path) -> List[Finding]:
             "Add a VERSION file or SemVer release/policy manifest.",
         )]
 
+    bump_policy_doc: Optional[Dict[str, Any]] = None
     for path in candidates:
         rel = _rel(root, path)
         try:
@@ -301,7 +306,15 @@ def check_semver_pack(root: Path) -> List[Finding]:
             findings.append(_err("GOV-SEMVER-INVALID", f"Invalid SemVer JSON in {rel}: {exc}", rel,
                                  "Ensure valid JSON object without duplicate keys."))
             continue
-        findings.extend(_validate_semver_document(doc, rel))
+        doc_findings = _validate_semver_document(doc, rel)
+        findings.extend(doc_findings)
+        if doc.get("schema") == "wellmanifest.semver/bump-policy/v1" and not doc_findings and bump_policy_doc is None:
+            bump_policy_doc = doc
+
+    if bump_policy_doc is not None:
+        from wellman.semver_bump import check_version_sync
+
+        findings.extend(check_version_sync(root, bump_policy_doc))
     return findings
 
 

@@ -146,6 +146,27 @@ def test_semver_pack_valid_and_negative_cases(tmp_path: Path) -> None:
     assert "SEMVER-012" in neg_codes
 
 
+def test_semver_pack_enforces_bump_policy_sync(tmp_path: Path) -> None:
+    (tmp_path / "VERSION").write_text("1.0.4\n", encoding="utf-8")
+    (tmp_path / "package.json").write_text('{"name": "ui", "version": "1.0.4"}\n', encoding="utf-8")
+    _write(tmp_path / ".governance" / "semver-policy.json", {
+        "schema": "wellmanifest.semver/bump-policy/v1",
+        "version": "0.2.0",
+        "authority": "none",
+        "effect_model": "read-only-conformance",
+        "enforcement": "enforce",
+        "primary_version_file": "VERSION",
+        "default_bump": "patch",
+        "require_changelog": False,
+        "synchronized_files": [{"path": "package.json", "format": "json-version"}],
+    })
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/semver") == []
+
+    (tmp_path / "package.json").write_text('{"name": "ui", "version": "1.0.0"}\n', encoding="utf-8")
+    drift_codes = {f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/semver")}
+    assert "SEMVER-026" in drift_codes
+
+
 def test_ssot_pack_valid_and_negative_cases(tmp_path: Path) -> None:
     missing = ConformanceRunner(tmp_path).run_standard("wellmanifest/ssot")
     assert [f.code for f in missing] == ["GOV-SSOT-MISSING"]

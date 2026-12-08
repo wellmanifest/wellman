@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.com/schemas/semver/bump-policy/v1",
+  "title": "RepositoryVersionBumpPolicy",
+  "description": "Closed declarative policy for material-change SemVer increment enforcement (SEMVER-025) and synchronized carrier parity (SEMVER-026).",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "authority",
+    "effect_model",
+    "enforcement",
+    "primary_version_file",
+    "default_bump",
+    "require_changelog",
+    "synchronized_files"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema": {
+      "type": "string",
+      "const": "wellmanifest.semver/bump-policy/v1"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "authority": {
+      "type": "string",
+      "const": "none"
+    },
+    "effect_model": {
+      "type": "string",
+      "const": "read-only-conformance"
+    },
+    "enforcement": {
+      "type": "string",
+      "enum": ["enforce", "advisory"]
+    },
+    "primary_version_file": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"
+    },
+    "default_bump": {
+      "type": "string",
+      "enum": ["patch", "minor", "major"]
+    },
+    "require_changelog": {
+      "type": "boolean"
+    },
+    "synchronized_files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "format"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"
+          },
+          "format": {
+            "type": "string",
+            "enum": ["plain", "toml-project", "json-version", "python-dunder", "c-define"]
+          },
+          "key": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "material_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"
+      }
+    },
+    "non_material_paths": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"
+      }
+    },
+    "excluded_dirs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[^/\\\\]+$"
+      }
+    }
+  },
+  "additionalProperties": false
+}

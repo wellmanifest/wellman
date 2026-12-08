@@ -744,3 +744,36 @@ def test_recommend_ignores_redup_evidence_below_reuse_thresholds(tmp_path, group
     assert 'wellmanifest/reuse' not in rec_ids
 
 
+def test_manifest_router_routes_declared_contracts_without_triggering_on_empty_markers(tmp_path):
+    from wellman.adoption import recommend
+
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    (tmp_path / 'pyproject.toml').write_text(
+        '[build-system]\nbuild-backend = "sorust.backend"\n'
+        '[project]\nname = "demo"\nversion = "0.1.0"\n'
+        '[project.scripts]\ndemo = "demo.cli:main"\n'
+        '[tool.sorust]\nrust-library = "demo_kernel"\nartifact-package = "demo"\nabi-version = 1\n',
+        encoding='utf-8',
+    )
+    (tmp_path / 'deployment.json').write_text('{"schema":"wellmanifest.deployment/v1","id":"demo"}\n', encoding='utf-8')
+    (tmp_path / 'dockuri.json').write_text('{"processes":[]}\n', encoding='utf-8')
+    (tmp_path / 'openapi').mkdir()
+    (tmp_path / 'openapi' / 'openapi.json').write_text('{"openapi":"3.1.0"}\n', encoding='utf-8')
+
+    reg = register(tmp_path)['registration']
+    ids = {item['id'] for item in reg['requirements']}
+    assert 'deployment' in reg['profiles']
+    assert 'wellmanifest/python' in ids
+    assert 'wellmanifest/semver' in ids
+    assert 'wellmanifest/dockuri' in ids
+    assert 'wellmanifest/uriprocess' in ids
+    assert 'wellmanifest/mcp' in ids
+    assert 'wellmanifest/nl-api-llm' in ids
+    assert 'wellmanifest/dsl' in ids
+    assert 'wellmanifest/llm' in ids
+
+    rec = recommend(tmp_path)
+    rec_ids = {item['id'] for item in rec['recommendations']}
+    assert {'wellmanifest/python', 'wellmanifest/dockuri', 'wellmanifest/nl-api-llm'} <= rec_ids
+
+

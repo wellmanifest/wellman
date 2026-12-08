@@ -575,6 +575,33 @@ def _module_defines_symbol(source_text: str, attr_chain: str) -> bool:
     return False
 
 
+def _module_exposes_version_flag(source_text: str) -> bool:
+    """Return True when CLI source exposes ``--version`` explicitly or via Click's default decorator."""
+    if "--version" in source_text or "version_probe" in source_text:
+        return True
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        is_version_option = (isinstance(func, ast.Name) and func.id == "version_option") or (
+            isinstance(func, ast.Attribute) and func.attr == "version_option"
+        )
+        if not is_version_option:
+            continue
+        if any(isinstance(arg, ast.Starred) for arg in node.args):
+            continue
+        # click.version_option(version=None, *param_decls, ...): omitting param_decls registers '--version'.
+        if len(node.args) <= 1:
+            return True
+        if any(isinstance(arg, ast.Constant) and arg.value == "--version" for arg in node.args[1:]):
+            return True
+    return False
+
+
 def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
     findings: List[Finding] = []
     project = doc.get("project")
@@ -628,7 +655,7 @@ def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
                 remediation=f"Define '{attr_name}' in '{rel_mod}' or fix [project.scripts].",
             ))
             continue
-        if "--version" not in source_text and "version_probe" not in source_text:
+        if not _module_exposes_version_flag(source_text):
             findings.append(Finding(
                 code="PYTHON-DIST-002",
                 message=f"CLI entry-point '{cli_name}' ({rel_mod}) does not expose '--version' introspection.",

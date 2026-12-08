@@ -139,5 +139,6 @@
 | **ticket-141** | [`README.md`](./ticket-141/README.md) | - | - | - | - | - |
 | **ticket-142** | [`README.md`](./ticket-142/README.md) | - | - | - | - | - |
 | **ticket-143** | [`README.md`](./ticket-143/README.md) | - | - | - | - | - |
-| **ticket-144** | [`README.md`](./ticket-144/README.md) | - | - | - | - | - |
+| **ticket-144** | [`README.md`](./ticket-144/README.md) | - | - |  [`ai-antigravity.md`](./ticket-144/ai-antigravity.md) |  [`ai-antigravity-logs.txt`](./ticket-144/ai-antigravity-logs.txt) | - |
+| **ticket-145** | [`README.md`](./ticket-145/README.md) | - | - | - | - | - |
 <!-- AUTO:TICKET_INDEX:END -->

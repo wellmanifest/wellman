@@ -1,0 +1,107 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-145",
+  "summary": "Adopt new-project 0.20.168",
+  "workstream": "governance",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-145/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    ".governance/**",
+    "AGENTS.md",
+    "project/new-ticket.sh",
+    "pyproject.toml"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "eeb5ba89542590d5f65c66db062347e4262e0330",
+    "targetBranch": "main",
+    "outcome": "Adopt published wellmanifest/new-project 0.20.168 via the official Goal generator.",
+    "nonGoals": [
+      "No manual editing of lock digests or managed copies.",
+      "No product code or version bump changes (handled in a separate release ticket)."
+    ],
+    "complexity": "L",
+    "estimatedMinutes": 20,
+    "standardAdoption": {
+      "sourceRepository": "wellmanifest/new-project",
+      "fromRevision": "8e6b51dc91a2ac7e1e771908e0fac5e12da0b9a0",
+      "toRevision": "b7d2de9ad8d1e993262d99cd92d89dfede23a116"
+    },
+    "budgets": {
+      "maxImplementationFiles": 15,
+      "maxAffectedComponents": 5,
+      "maxPublicInterfaceChanges": 3,
+      "maxRuntimeDependencies": 3
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Goal upgrades the managed governance files and manifest lock from 0.20.162 to published 0.20.168.",
+      "components": [
+        {
+          "name": "governance-adoption",
+          "paths": [
+            ".governance/bootstrap_adoption_split.py",
+            ".governance/bootstrap_packaging_scope.py",
+            ".governance/error/GOV-IDLE-TAKEOVER.md",
+            ".governance/governance_check.py",
+            ".governance/idle_takeover.py",
+            ".governance/manifest.base.json",
+            ".governance/manifest.json",
+            ".governance/manifest.lock.json",
+            ".governance/package-manifest.json",
+            ".governance/precommit_standard_update.py",
+            ".governance/prune_merged_worktrees.py",
+            ".governance/standard-adoption.schema.json",
+            ".governance/terminal-receipt-registry.schema.json",
+            ".governance/ticket-activity.json",
+            ".governance/ticket-activity.schema.json",
+            ".governance/ticket_activity.py",
+            ".governance/work_start_check.py",
+            ".governance/worktree_overlap_check.py",
+            "AGENTS.md",
+            "project/new-ticket.sh",
+            "pyproject.toml"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Restore accepted base eeb5ba89542590d5f65c66db062347e4262e0330."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "goal governance adopt --target-root . --source-revision b7d2de9ad8d1e993262d99cd92d89dfede23a116 --check"
+        ],
+        "evidence": "Goal reports 0 drift at 0.20.168."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "bash project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "The governance gate passes."
+      }
+    ]
+  }
+}

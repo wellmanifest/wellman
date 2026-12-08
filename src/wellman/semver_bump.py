@@ -130,8 +130,15 @@ def _load_unique_json_text(text: str) -> Dict[str, Any]:
     return data
 
 
+def _strip_dot_slash(value: str) -> str:
+    clean = value.replace("\\", "/")
+    while clean.startswith("./"):
+        clean = clean[2:]
+    return clean.lstrip("/")
+
+
 def _glob_to_regex(pattern: str) -> re.Pattern[str]:
-    norm = pattern.replace("\\", "/").lstrip("./")
+    norm = _strip_dot_slash(pattern)
     parts: List[str] = ["^"]
     idx = 0
     while idx < len(norm):
@@ -156,7 +163,7 @@ def _glob_to_regex(pattern: str) -> re.Pattern[str]:
 
 
 def _matches_any(rel_path: str, patterns: Sequence[str]) -> bool:
-    clean = rel_path.replace("\\", "/").lstrip("./")
+    clean = _strip_dot_slash(rel_path)
     return any(_glob_to_regex(pat).fullmatch(clean) is not None for pat in patterns)
 
 
@@ -653,7 +660,7 @@ def check_bump_against_base(
     material_files: List[str] = []
     non_material_files: List[str] = []
     for raw_path in changed_paths:
-        norm = PurePosixPath(raw_path.replace("\\", "/")).as_posix().lstrip("./")
+        norm = _strip_dot_slash(PurePosixPath(raw_path.replace("\\", "/")).as_posix())
         if norm in carrier_paths:
             non_material_files.append(norm)
             continue

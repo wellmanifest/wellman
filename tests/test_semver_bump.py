@@ -113,11 +113,14 @@ def test_non_material_change_skips_bump_requirement(tmp_path: Path) -> None:
     root = _init_repo(tmp_path, policy=_sample_policy())
     _git(root, "checkout", "-b", "ticket/002-docs")
     (root / "README.md").write_text("# Updated Docs\n", encoding="utf-8")
-    _git(root, "add", "README.md")
-    _git(root, "commit", "-m", "docs: update readme")
+    (root / ".github" / "workflows").mkdir(parents=True)
+    (root / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
+    _git(root, "add", "README.md", ".github/workflows/ci.yml")
+    _git(root, "commit", "-m", "docs: update readme and workflow")
 
     summary, findings = check_bump_against_base(root, base="main", head="HEAD")
     assert summary["ok"] and summary["status"] == "skipped_non_material" and findings == []
+    assert ".github/workflows/ci.yml" in summary["non_material_files"]
 
 
 def test_drift_detection_and_dynamic_toml_support(tmp_path: Path) -> None:

@@ -178,3 +178,19 @@ def test_rejects_duplicate_json_keys_and_symlink_policy(tmp_path: Path, capsys) 
     assert rc_sym == 1
     out_sym = json.loads(capsys.readouterr().out)
     assert not out_sym["ok"] and "symlink" in out_sym["error"]
+
+
+def test_worktree_head_resolves_merge_base_against_head(tmp_path: Path) -> None:
+    root = _init_repo(tmp_path, policy=_sample_policy())
+    _git(root, "checkout", "-b", "ticket/005-worktree-mode")
+    (root / "src" / "app.py").write_text("VALUE = 42\n", encoding="utf-8")
+
+    summary_fail, findings_fail = check_bump_against_base(root, base="main", head="WORKTREE")
+    assert not summary_fail["ok"]
+    assert any(f.code == "SEMVER-025" for f in findings_fail)
+
+    bump_res = apply_bump(root, part="patch")
+    assert bump_res["ok"] and bump_res["new_version"] == "1.0.1"
+
+    summary_ok, findings_ok = check_bump_against_base(root, base="main", head="WORKTREE")
+    assert summary_ok["ok"] and summary_ok["status"] == "ok" and findings_ok == []

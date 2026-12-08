@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.23.7] - 2026-12-08
+
+### Fixed
+- Recognize Click `@click.version_option()` in `PYTHON-DIST-002` introspection checks [ticket-147].
+
+### Changed
+- Bump `wellman` release metadata to `0.23.7` [ticket-148].
+
 ## [0.23.6] - 2026-12-08
 
 ### Fixed

@@ -1,0 +1,96 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-148",
+  "summary": "Bump wellman release to 0.23.7",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-148/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "VERSION",
+    "pyproject.toml",
+    "uv.lock",
+    "CHANGELOG.md",
+    "README.md",
+    "src/wellman/__init__.py",
+    "tests/test_cli.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "2c39a5c1663ea4ccd01f033e13d542a3a97069d3",
+    "targetBranch": "main",
+    "outcome": "Release patch version 0.23.7 for wellman including Click @version_option() detection fix.",
+    "nonGoals": [
+      "Do not modify standard checker logic outside version release metadata"
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 15,
+    "budgets": {
+      "maxAffectedComponents": 2,
+      "maxImplementationFiles": 7,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Bump synchronized version metadata and changelog entries to 0.23.7.",
+      "components": [
+        {
+          "name": "release-metadata",
+          "paths": [
+            "VERSION",
+            "pyproject.toml",
+            "uv.lock",
+            "CHANGELOG.md",
+            "README.md"
+          ]
+        },
+        {
+          "name": "version-resolution",
+          "paths": [
+            "src/wellman/__init__.py",
+            "tests/test_cli.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert commit on branch or revert merge commit to restore 0.23.6."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "uv lock --offline --check",
+          "./project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "uv.lock and governance gate pass cleanly."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "PYTHONPATH=src python3 -m pytest -q tests/test_cli.py tests/test_python_pack_checker.py"
+        ],
+        "evidence": "CLI version and python pack checker tests pass."
+      }
+    ]
+  }
+}

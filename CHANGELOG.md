@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.23.6] - 2026-12-08
+
+### Fixed
+- Normalize PEP 440 and SemVer dev versions in `PYTHON-DIST-001` [ticket-144].
+- Resolve CLI modules under setuptools `packages.find` `where` roots in `PYTHON-DIST-002` [ticket-143].
+
+### Changed
+- Adopt `wellmanifest/new-project` `0.20.168` [ticket-145].
+- Prepare `wellman` release `0.23.6` [ticket-146].
+
+## [0.23.5] - 2026-12-03
+
+### Changed
+- Bump release metadata to `0.23.5` [ticket-142].
+
 ## [0.23.4] - 2026-11-30
 
 ### Fixed

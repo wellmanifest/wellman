@@ -1,0 +1,109 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-146",
+  "summary": "Prepare wellman 0.23.6 release",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-146/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "CHANGELOG.md",
+    "README.md",
+    "VERSION",
+    "pyproject.toml",
+    "src/wellman/__init__.py",
+    "tests/test_cli.py",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "38e12cb3d16f604195df980bb37efe0b46c121ac",
+    "targetBranch": "main",
+    "outcome": "Synchronize wellman release version projections to 0.23.6 (VERSION, pyproject.toml, src/wellman/__init__.py, tests/test_cli.py, README.md, CHANGELOG.md, uv.lock).",
+    "nonGoals": [
+      "Do not modify dependencies or unrelated uv.lock packages",
+      "Do not change runtime behavior beyond version string 0.23.6"
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxAffectedComponents": 3,
+      "maxImplementationFiles": 9,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Bump wellman release version from 0.23.5 to 0.23.6 across all declared version projections, CHANGELOG.md, and lockfile root entry without altering runtime dependencies.",
+      "components": [
+        {
+          "name": "release-projections",
+          "paths": [
+            "VERSION",
+            "pyproject.toml",
+            "README.md",
+            "CHANGELOG.md",
+            "uv.lock"
+          ]
+        },
+        {
+          "name": "package-version-module",
+          "paths": [
+            "src/wellman/__init__.py"
+          ]
+        },
+        {
+          "name": "cli-version-test",
+          "paths": [
+            "tests/test_cli.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit to restore 0.23.5 metadata before registry publication."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "uv lock --offline --check"
+        ],
+        "evidence": "uv.lock matches 0.23.6 without third-party dependency drift."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "uv run --frozen --with pytest pytest -q tests/test_cli.py tests/test_python_pack_checker.py tests/test_runner.py tests/test_registry.py tests/test_dependencies.py -k \"not bundled_template_and_contract_assets_stay_in_sync\"",
+          "uv run --frozen wellman check --root . --json"
+        ],
+        "evidence": "All targeted tests and wellman self-check pass on 0.23.6."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "Repository governance gate passes with 0 errors."
+      }
+    ]
+  }
+}

@@ -53,8 +53,8 @@ dev = [
 package-dir = {"" = "src"}
 
 [tool.wellmanifest]
-standard = "0.20.162"
-revision = "8e6b51dc91a2ac7e1e771908e0fac5e12da0b9a0"
+standard = "0.20.168"
+revision = "b7d2de9ad8d1e993262d99cd92d89dfede23a116"
 gate = "project/governance-check.sh"
 
 [tool.pytest.ini_options]

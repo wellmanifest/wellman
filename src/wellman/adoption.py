@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 from wellman.registry import PROFILES_CATALOG, expand_standard_dependencies, get_standard
@@ -282,6 +283,113 @@ def _selection_advice(report, hints, timeout):
     return advice
 
 
+def _is_safe_regular(root: Path, candidate: Path) -> bool:
+    if candidate.is_symlink() or not candidate.is_file():
+        return False
+    try:
+        rel = candidate.relative_to(root)
+    except ValueError:
+        return False
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return True
+
+
+def _route_declared_manifests(root: Path, selected: set[str]) -> dict[str, list[str]]:
+    """Route deterministic default standards/profiles from declared contract files."""
+    routed: dict[str, list[str]] = {}
+
+    def route(std_id: str, reason: str) -> None:
+        if get_standard(std_id) is not None:
+            routed.setdefault(std_id, []).append(reason)
+
+    pyproject = root / 'pyproject.toml'
+    if _is_safe_regular(root, pyproject):
+        try:
+            raw = pyproject.read_text(encoding='utf-8')
+            if raw.strip():
+                doc = tomllib.loads(raw)
+                if isinstance(doc, dict):
+                    build_sys = doc.get('build-system') if isinstance(doc.get('build-system'), dict) else {}
+                    backend = build_sys.get('build-backend')
+                    tool = doc.get('tool') if isinstance(doc.get('tool'), dict) else {}
+                    project = doc.get('project') if isinstance(doc.get('project'), dict) else {}
+                    if 'sorust' in tool or backend in ('sorust.backend', 'sorust.rust_backend'):
+                        if get_standard('wellmanifest/sorust') is not None:
+                            route('wellmanifest/sorust', 'pyproject.toml declares sorust build/artifact configuration')
+                        else:
+                            route('wellmanifest/python', 'pyproject.toml declares sorust Python build configuration')
+                            route('wellmanifest/semver', 'pyproject.toml declares sorust versioned native packaging')
+                    elif isinstance(project.get('name'), str) and project['name'].strip() and isinstance(project.get('scripts'), dict) and project['scripts']:
+                        route('wellmanifest/python', 'pyproject.toml declares distributable [project.scripts] CLI entrypoints')
+        except (OSError, ValueError):
+            pass
+
+    goal_file = root / 'goal.yaml'
+    if _is_safe_regular(root, goal_file):
+        try:
+            goal_text = goal_file.read_text(encoding='utf-8', errors='replace')
+            if 'strategies:' in goal_text and 'python:' in goal_text:
+                route('wellmanifest/python', 'goal.yaml declares strategies.python delivery contract')
+        except OSError:
+            pass
+
+    dep_file = root / 'deployment.json'
+    if _is_safe_regular(root, dep_file):
+        try:
+            dep_doc = json.loads(dep_file.read_text(encoding='utf-8'))
+            if isinstance(dep_doc, dict) and dep_doc.get('schema') == 'wellmanifest.deployment/v1':
+                selected.add('deployment')
+        except (OSError, ValueError):
+            pass
+    deploy_jsonl = root / 'scripts' / 'deploy.jsonl'
+    if _is_safe_regular(root, deploy_jsonl) and deploy_jsonl.stat().st_size > 0:
+        selected.add('deployment')
+
+    for dockuri_name in ('dockuri.json', 'dockuri.yaml'):
+        dockuri_path = root / dockuri_name
+        if _is_safe_regular(root, dockuri_path) and dockuri_path.stat().st_size > 0:
+            route('wellmanifest/dockuri', f'{dockuri_name} declares DockURI process endpoints')
+            break
+
+    for openapi_rel in ('openapi/openapi.json', 'openapi/openapi.yaml'):
+        openapi_path = root / openapi_rel
+        if _is_safe_regular(root, openapi_path) and openapi_path.stat().st_size > 0:
+            route('wellmanifest/nl-api-llm', f'{openapi_rel} declares an OpenAPI contract')
+            break
+    schemas_dir = root / 'schemas'
+    if schemas_dir.is_dir() and not schemas_dir.is_symlink():
+        for reg_path in sorted(schemas_dir.glob('*.api-registry.json')):
+            if _is_safe_regular(root, reg_path) and reg_path.stat().st_size > 0:
+                route('wellmanifest/nl-api-llm', f'{reg_path.relative_to(root).as_posix()} declares an nl-api-llm registry')
+                break
+
+    webpage_path = root / 'webpage.yaml'
+    if _is_safe_regular(root, webpage_path) and webpage_path.stat().st_size > 0:
+        route('wellmanifest/webpage', 'webpage.yaml declares whole-site UX contract')
+
+    scope_candidates = list((root / 'contracts').glob('*scope*.json')) if (root / 'contracts').is_dir() and not (root / 'contracts').is_symlink() else []
+    scope_candidates.append(root / '.governance' / 'scope.json')
+    for scope_path in sorted(scope_candidates):
+        if _is_safe_regular(root, scope_path):
+            try:
+                scope_doc = json.loads(scope_path.read_text(encoding='utf-8'))
+                if isinstance(scope_doc, dict) and str(scope_doc.get('schema', '')).startswith('wellmanifest.scope/'):
+                    route('wellmanifest/scope', f'{scope_path.relative_to(root).as_posix()} declares a wellmanifest.scope contract')
+                    break
+            except (OSError, ValueError):
+                pass
+
+    mkdocs_path = root / 'mkdocs.yml'
+    if _is_safe_regular(root, mkdocs_path) and mkdocs_path.stat().st_size > 0:
+        route('wellmanifest/usermanual', 'mkdocs.yml declares documentation/manual structure')
+
+    return routed
+
+
 def recommend(root, *, ast_report=None, analyze=False, evidence=(), hints=(), llm=False, timeout=30):
     """Build a read-only, evidence-bound selection; pins and authority stay intact.
 
@@ -312,6 +420,15 @@ def recommend(root, *, ast_report=None, analyze=False, evidence=(), hints=(), ll
         standard = get_standard(identifier)
         levels[identifier] = max(levels.get(identifier, 'S0'), standard.minimum_level)
         reasons.setdefault(identifier, []).append(reason)
+    routed_profiles = set(report['profiles'])
+    for std_id, std_reasons in _route_declared_manifests(root, routed_profiles).items():
+        for reason in std_reasons:
+            add(std_id, reason)
+    if routed_profiles != set(report['profiles']):
+        report['profiles'] = sorted(routed_profiles)
+        for identifier, level in expand_profiles(sorted(routed_profiles)).items():
+            add(identifier, 'Declared deployment manifest routes runtime deployment profile')
+            levels[identifier] = max(levels[identifier], level)
     def consume(path, freshness):
         data, digest = _selection_json(path)
         structure = _structure(root, data)
@@ -692,6 +809,7 @@ def register(root, profiles=(), *, standards=(), dry_run=False,
             pass
     if (root / 'operations' / 'index.json').is_file():
         selected.add('domain-pack')
+    routed_standards = _route_declared_manifests(root, selected)
     if existing and existing.get('schema') != SCHEMA:
         raise ValueError('Unknown requirements schema; refusing to overwrite')
     old_profiles = existing.get('profiles', [])
@@ -702,6 +820,10 @@ def register(root, profiles=(), *, standards=(), dry_run=False,
         raise ValueError('requirements must be an array')
     selected.update(old_profiles)
     required = expand_profiles(selected)
+    for name in sorted(routed_standards):
+        standard = get_standard(name)
+        if standard is not None:
+            required[standard.id] = max(required.get(standard.id, 'S0'), standard.minimum_level)
     for name in standards:
         standard = get_standard(name)
         if standard is None:

@@ -516,6 +516,15 @@ class ConformanceRunner:
         )
         if explicit_python or (self.root / "pyproject.toml").is_file() or (self.root / "goal.yaml").is_file():
             findings.extend(self.check_python(require_goal_config=explicit_python))
+        explicit_sorust = "wellmanifest/sorust" in registered_reqs
+        if explicit_sorust or (self.root / "pyproject.toml").is_file():
+            findings.extend(self.check_sorust(require_present=explicit_sorust))
+        if "wellmanifest/scope" in registered_reqs:
+            findings.extend(self.check_scope(require_present=True))
+        if "wellmanifest/webpage" in registered_reqs or (self.root / "webpage.yaml").is_file():
+            findings.extend(self.check_webpage(require_present="wellmanifest/webpage" in registered_reqs))
+        if "wellmanifest/usermanual" in registered_reqs:
+            findings.extend(self.check_usermanual(require_present=True))
         if "wellmanifest/gui" in registered_reqs or (self.root / ".governance" / "gui.json").is_file():
             findings.extend(self.check_gui())
         if "wellmanifest/brand" in registered_reqs or (self.root / ".governance" / "brand.json").is_file():
@@ -1351,6 +1360,22 @@ class ConformanceRunner:
         from wellman.python_pack_checker import check_python_pack
         return check_python_pack(self.root, require_goal_config=require_goal_config)
 
+    def check_sorust(self, *, require_present: bool = True) -> List[Finding]:
+        from wellman.sorust_pack_checker import check_sorust_pack
+        return check_sorust_pack(self.root, require_present=require_present)
+
+    def check_scope(self, *, require_present: bool = True) -> List[Finding]:
+        from wellman.sorust_pack_checker import check_scope_pack
+        return check_scope_pack(self.root, require_present=require_present)
+
+    def check_webpage(self, *, require_present: bool = True) -> List[Finding]:
+        from wellman.sorust_pack_checker import check_webpage_pack
+        return check_webpage_pack(self.root, require_present=require_present)
+
+    def check_usermanual(self, *, require_present: bool = True) -> List[Finding]:
+        from wellman.sorust_pack_checker import check_usermanual_pack
+        return check_usermanual_pack(self.root, require_present=require_present)
+
     def check_dependency_updates(self) -> List[Finding]:
         from wellman.dependencies import check_dependency_updates
         return check_dependency_updates(self.root)
@@ -1459,6 +1484,10 @@ class ConformanceRunner:
             "wellmanifest/llm-account-tool": self.check_llm_account_tool,
             "wellmanifest/nl-uri-dsl-llm": self.check_nl_uri_dsl_llm,
             "wellmanifest/python": self.check_python,
+            "wellmanifest/sorust": self.check_sorust,
+            "wellmanifest/scope": self.check_scope,
+            "wellmanifest/webpage": self.check_webpage,
+            "wellmanifest/usermanual": self.check_usermanual,
             "wellmanifest/authority-lifecycle": self.check_authority_lifecycle,
             "wellmanifest/repair-lifecycle": self.check_repair_lifecycle,
             "wellmanifest/account-runtime": self.check_account_runtime,

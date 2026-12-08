@@ -50,6 +50,10 @@ CAPABILITIES = {
     'gui':'ui:graphical-interface',
     'brand':'ui:brand-tokens',
     'dependency-updates':'lifecycle:dependency-updates',
+    'sorust':'language:python-rust-so',
+    'scope':'contract:scope-binding',
+    'webpage':'ui:webpage-contract',
+    'usermanual':'docs:user-manual',
 }
 RULES = {identifier:{'scope':'repository' if identifier in BASELINE else 'component',
     'applies_when':{'all':[{'feature':'repository:git' if identifier in BASELINE else CAPABILITIES[identifier.split('/')[1]],'is':'present'}],'any':[]},

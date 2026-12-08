@@ -18,7 +18,7 @@ import ast
 import re
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
     import tomllib  # Python 3.11+
@@ -38,6 +38,7 @@ _SKIP_DIRS = frozenset({
     "tests", "test",
 })
 _ENTRYPOINT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.]*):([A-Za-z_][A-Za-z0-9_.]*)$")
+_MAX_CLI_HELPER_MODULES = 16
 _SEMVER_PRERELEASE_RE = re.compile(
     r"^(?P<release>\d+(?:\.\d+)*)"
     r"(?:[-._]?(?P<label>dev|alpha|a|beta|b|rc)(?:[-._]?(?P<num>\d+))?)?"
@@ -602,6 +603,24 @@ def _module_exposes_version_flag(source_text: str) -> bool:
     return False
 
 
+def _resolve_import_from_module(
+    mod_name: str,
+    mod_file: Path,
+    node: ast.ImportFrom,
+) -> Optional[str]:
+    """Resolve the absolute module path for an absolute or relative ``from ... import ...`` node."""
+    if node.level == 0:
+        return node.module or None
+    pkg_parts = mod_name.split(".") if mod_file.name == "__init__.py" else mod_name.split(".")[:-1]
+    up = node.level - 1
+    if up > len(pkg_parts):
+        return None
+    base_parts = pkg_parts[: len(pkg_parts) - up]
+    rel_parts = node.module.split(".") if node.module else []
+    target_parts = base_parts + rel_parts
+    return ".".join(target_parts) if target_parts else None
+
+
 def _resolve_reexported_module_source(
     root: Path,
     mod_name: str,
@@ -616,26 +635,14 @@ def _resolve_reexported_module_source(
         tree = ast.parse(source_text)
     except SyntaxError:
         return None
-    pkg_parts = mod_name.split(".") if mod_file.name == "__init__.py" else mod_name.split(".")[:-1]
     for node in tree.body:
         if not isinstance(node, ast.ImportFrom):
             continue
         if not any((alias.asname or alias.name) == top_attr for alias in node.names):
             continue
-        if node.level == 0:
-            if not node.module:
-                continue
-            target_mod = node.module
-        else:
-            up = node.level - 1
-            if up > len(pkg_parts):
-                continue
-            base_parts = pkg_parts[: len(pkg_parts) - up]
-            rel_parts = node.module.split(".") if node.module else []
-            target_parts = base_parts + rel_parts
-            if not target_parts:
-                continue
-            target_mod = ".".join(target_parts)
+        target_mod = _resolve_import_from_module(mod_name, mod_file, node)
+        if not target_mod:
+            continue
         target_file = _resolve_module_file(root, target_mod, doc)
         if target_file is None or target_file == mod_file:
             continue
@@ -644,6 +651,69 @@ def _resolve_reexported_module_source(
             continue
         return raw.decode("utf-8", errors="replace")
     return None
+
+
+def _called_helper_exposes_version_flag(
+    root: Path,
+    mod_name: str,
+    mod_file: Path,
+    source_text: str,
+    doc: Dict[str, Any],
+) -> bool:
+    """Return True when a called 1-hop same-package helper function/class handles ``--version``."""
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError:
+        return False
+    called_names = {
+        node.func.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    if not called_names:
+        return False
+    top_pkg = mod_name.split(".", 1)[0]
+    imported_targets: Dict[str, Set[str]] = {}
+    for node in tree.body:
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        target_mod = _resolve_import_from_module(mod_name, mod_file, node)
+        if not target_mod or target_mod.split(".", 1)[0] != top_pkg:
+            continue
+        for alias in node.names:
+            if alias.name == "*":
+                continue
+            bound = alias.asname or alias.name
+            if bound in called_names:
+                imported_targets.setdefault(target_mod, set()).add(alias.name.split(".", 1)[0])
+
+    seen_files: Set[Path] = set()
+    for target_mod in sorted(imported_targets):
+        if len(seen_files) >= _MAX_CLI_HELPER_MODULES:
+            break
+        target_file = _resolve_module_file(root, target_mod, doc)
+        if target_file is None or target_file == mod_file or target_file in seen_files:
+            continue
+        seen_files.add(target_file)
+        raw, err = _read_bounded_bytes(root, target_file)
+        if err is not None or raw is None:
+            continue
+        helper_src = raw.decode("utf-8", errors="replace")
+        try:
+            helper_tree = ast.parse(helper_src)
+        except SyntaxError:
+            continue
+        helper_lines = helper_src.splitlines(keepends=True)
+        wanted = imported_targets[target_mod]
+        for def_node in helper_tree.body:
+            if not isinstance(def_node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            if def_node.name not in wanted or def_node.end_lineno is None:
+                continue
+            segment = "".join(helper_lines[def_node.lineno - 1 : def_node.end_lineno])
+            if _module_exposes_version_flag(segment):
+                return True
+    return False
 
 
 def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
@@ -706,6 +776,10 @@ def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
             )
             if reexport_src is not None:
                 has_version = _module_exposes_version_flag(reexport_src)
+        if not has_version:
+            has_version = _called_helper_exposes_version_flag(
+                root, mod_name, mod_file, source_text, doc,
+            )
         if not has_version:
             findings.append(Finding(
                 code="PYTHON-DIST-002",

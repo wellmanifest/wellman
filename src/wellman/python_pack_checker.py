@@ -602,6 +602,50 @@ def _module_exposes_version_flag(source_text: str) -> bool:
     return False
 
 
+def _resolve_reexported_module_source(
+    root: Path,
+    mod_name: str,
+    mod_file: Path,
+    source_text: str,
+    attr_name: str,
+    doc: Dict[str, Any],
+) -> Optional[str]:
+    """Resolve one-hop `from <mod> import <symbol>` source when a wrapper module re-exports the CLI."""
+    top_attr = attr_name.split(".", 1)[0]
+    try:
+        tree = ast.parse(source_text)
+    except SyntaxError:
+        return None
+    pkg_parts = mod_name.split(".") if mod_file.name == "__init__.py" else mod_name.split(".")[:-1]
+    for node in tree.body:
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        if not any((alias.asname or alias.name) == top_attr for alias in node.names):
+            continue
+        if node.level == 0:
+            if not node.module:
+                continue
+            target_mod = node.module
+        else:
+            up = node.level - 1
+            if up > len(pkg_parts):
+                continue
+            base_parts = pkg_parts[: len(pkg_parts) - up]
+            rel_parts = node.module.split(".") if node.module else []
+            target_parts = base_parts + rel_parts
+            if not target_parts:
+                continue
+            target_mod = ".".join(target_parts)
+        target_file = _resolve_module_file(root, target_mod, doc)
+        if target_file is None or target_file == mod_file:
+            continue
+        raw, err = _read_bounded_bytes(root, target_file)
+        if err is not None or raw is None:
+            continue
+        return raw.decode("utf-8", errors="replace")
+    return None
+
+
 def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
     findings: List[Finding] = []
     project = doc.get("project")
@@ -655,7 +699,14 @@ def _check_cli_scripts(root: Path, doc: Dict[str, Any]) -> List[Finding]:
                 remediation=f"Define '{attr_name}' in '{rel_mod}' or fix [project.scripts].",
             ))
             continue
-        if not _module_exposes_version_flag(source_text):
+        has_version = _module_exposes_version_flag(source_text)
+        if not has_version:
+            reexport_src = _resolve_reexported_module_source(
+                root, mod_name, mod_file, source_text, attr_name, doc,
+            )
+            if reexport_src is not None:
+                has_version = _module_exposes_version_flag(reexport_src)
+        if not has_version:
             findings.append(Finding(
                 code="PYTHON-DIST-002",
                 message=f"CLI entry-point '{cli_name}' ({rel_mod}) does not expose '--version' introspection.",

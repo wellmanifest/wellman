@@ -425,3 +425,38 @@ def test_python_dist_002_recognizes_click_version_option(tmp_path: Path) -> None
     )
     assert len(comment_only) == 1 and comment_only[0].severity == "WARNING"
 
+
+def test_python_dist_002_follows_single_hop_reexport(tmp_path: Path) -> None:
+    def _build_pkg(name: str, init_src: str, main_src: str) -> List[Any]:
+        case_dir = tmp_path / name
+        cli_dir = case_dir / "demo_pkg" / "cli"
+        cli_dir.mkdir(parents=True)
+        (case_dir / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+        (case_dir / "pyproject.toml").write_text(
+            '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+            '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n\n'
+            '[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
+            encoding="utf-8",
+        )
+        (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+        (case_dir / "demo_pkg" / "__init__.py").write_bytes(b"")
+        (cli_dir / "__init__.py").write_text(init_src, encoding="utf-8")
+        (cli_dir / "main.py").write_text(main_src, encoding="utf-8")
+        return [f for f in check_python_pack(case_dir) if f.code == "PYTHON-DIST-002"]
+
+    assert _build_pkg(
+        "abs_reexport",
+        "from demo_pkg.cli.main import main\n",
+        "def main():\n    return '--version'\n",
+    ) == []
+    assert _build_pkg(
+        "rel_click_reexport",
+        "from .main import cli as main\n",
+        "import click\n\n@click.group()\n@click.version_option(package_name='demo-pkg')\ndef cli():\n    pass\n",
+    ) == []
+    missing = _build_pkg(
+        "missing_version",
+        "from .main import main\n",
+        "def main():\n    return 'no flag here'\n",
+    )
+    assert len(missing) == 1 and missing[0].severity == "WARNING"

@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.dev/schemas/service-update-policy/v1",
+  "title": "Wellmanifest service update & restart policy v1",
+  "description": "Normative companion contract governing how running services safely detect, promote, restart, verify, and roll back after a code change in their owning package.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schema",
+    "serviceId",
+    "packageRef",
+    "repository",
+    "targetBranch",
+    "releaseBoundary",
+    "trigger",
+    "releaseGroup",
+    "promotion",
+    "rollback",
+    "telemetry"
+  ],
+  "properties": {
+    "$schema": {"const": "https://wellmanifest.dev/schemas/service-update-policy/v1"},
+    "schema": {"const": "wellmanifest.service-update-policy/v1"},
+    "serviceId": {"$ref": "#/$defs/stableId"},
+    "packageRef": {"$ref": "#/$defs/stableId"},
+    "description": {"type": "string", "minLength": 1, "maxLength": 500},
+    "repository": {"type": "string", "format": "uri", "pattern": "^https://"},
+    "targetBranch": {"type": "string", "minLength": 1, "maxLength": 120},
+    "releaseBoundary": {"$ref": "#/$defs/releaseBoundary"},
+    "trigger": {"$ref": "#/$defs/trigger"},
+    "releaseGroup": {"$ref": "#/$defs/releaseGroup"},
+    "dependentPins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/dependentPin"}
+    },
+    "promotion": {"$ref": "#/$defs/promotion"},
+    "rollback": {"$ref": "#/$defs/rollback"},
+    "telemetry": {"$ref": "#/$defs/telemetry"}
+  },
+  "$defs": {
+    "stableId": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9._:-]*[a-z0-9])?$",
+      "maxLength": 160
+    },
+    "releaseBoundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "mutableCheckoutExecutionForbidden", "rawGitHookRestartForbidden"],
+      "properties": {
+        "mode": {"enum": ["immutable-symlink", "immutable-slot", "pinned-image-digest", "qualification-profile"]},
+        "mutableCheckoutExecutionForbidden": {"const": true},
+        "rawGitHookRestartForbidden": {"const": true}
+      }
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mechanism", "requireSourceAttestation", "singleflightLockRequired"],
+      "properties": {
+        "mechanism": {"enum": ["reconciler-timer", "validator-merge-receipt", "verified-marker-path", "manual-owner-override"]},
+        "requireSourceAttestation": {"const": true},
+        "singleflightLockRequired": {"const": true},
+        "pollIntervalSeconds": {"type": "integer", "minimum": 60, "maximum": 86400},
+        "markerPathRef": {"$ref": "#/$defs/stableId"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"mechanism": {"const": "reconciler-timer"}}, "required": ["mechanism"]},
+          "then": {"required": ["pollIntervalSeconds"]}
+        },
+        {
+          "if": {"properties": {"mechanism": {"const": "verified-marker-path"}}, "required": ["mechanism"]},
+          "then": {"required": ["markerPathRef"]}
+        }
+      ]
+    },
+    "releaseComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "role", "order", "runtimeUnitRef", "mustWaitHealthy"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "kind": {"enum": ["systemd-service", "systemd-timer", "docker-compose-service", "container", "qualification-profile"]},
+        "role": {"enum": ["primary", "peer", "dependent-pin"]},
+        "order": {"type": "integer", "minimum": 1, "maximum": 100},
+        "runtimeUnitRef": {"$ref": "#/$defs/stableId"},
+        "mustWaitHealthy": {"type": "boolean"}
+      }
+    },
+    "releaseGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coupling", "contractVersionRequired", "mismatchBehavior", "partialActivationPolicy", "components"],
+      "properties": {
+        "coupling": {"enum": ["single-unit", "coupled-atomic-group"]},
+        "contractVersionRequired": {"type": "boolean"},
+        "mismatchBehavior": {"const": "fail-loud-and-report"},
+        "partialActivationPolicy": {"const": "abort-and-rollback"},
+        "components": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/releaseComponent"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"coupling": {"const": "coupled-atomic-group"}}, "required": ["coupling"]},
+          "then": {
+            "properties": {
+              "contractVersionRequired": {"const": true},
+              "components": {"minItems": 2}
+            }
+          }
+        }
+      ]
+    },
+    "dependentPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "pinKind", "targetRef", "preserveInvariants", "atomicWriteRequired", "dryRunBeforeInstall"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stableId"},
+        "pinKind": {"enum": ["container-id-for-image-digest", "qualification-profile-head", "release-env-pointer"]},
+        "targetRef": {"$ref": "#/$defs/stableId"},
+        "preserveInvariants": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "image-digest-match",
+              "network-none",
+              "read-only-rootfs",
+              "validator-attested-sdk",
+              "dry-run-suite-pass",
+              "file-mode-0600"
+            ]
+          }
+        },
+        "atomicWriteRequired": {"const": true},
+        "dryRunBeforeInstall": {"const": true}
+      }
+    },
+    "postRestartVerify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requireActiveRevisionMatch", "requireHealthProbe", "timeoutSeconds"],
+      "properties": {
+        "requireActiveRevisionMatch": {"const": true},
+        "requireHealthProbe": {"const": true},
+        "timeoutSeconds": {"type": "integer", "minimum": 5, "maximum": 3600}
+      }
+    },
+    "promotion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "entrypointRef",
+        "preActivationSmokeRequired",
+        "retainRollbackArtifact",
+        "restartMethod",
+        "postRestartVerify"
+      ],
+      "properties": {
+        "entrypointRef": {"$ref": "#/$defs/stableId"},
+        "preActivationSmokeRequired": {"const": true},
+        "retainRollbackArtifact": {"const": true},
+        "restartMethod": {"enum": ["systemd-restart", "systemd-reload-or-restart", "compose-recreate-preserving", "oneshot-verify"]},
+        "postRestartVerify": {"$ref": "#/$defs/postRestartVerify"}
+      }
+    },
+    "rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["automaticOnVerifyFailure", "restorePreviousRelease", "verifyRestoredState", "onRollbackFailure"],
+      "properties": {
+        "automaticOnVerifyFailure": {"const": true},
+        "restorePreviousRelease": {"const": true},
+        "verifyRestoredState": {"const": true},
+        "onRollbackFailure": {"const": "needs_human"}
+      }
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["emitUrtlogReceipt", "isolatedEventSinkRequired", "mismatchDiagnosticCodes"],
+      "properties": {
+        "emitUrtlogReceipt": {"const": true},
+        "isolatedEventSinkRequired": {"const": true},
+        "mismatchDiagnosticCodes": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "allOf": [
+            {"contains": {"const": "release_mismatch"}},
+            {"contains": {"const": "revision_drift"}}
+          ],
+          "items": {
+            "enum": [
+              "release_mismatch",
+              "revision_drift",
+              "pin_stale",
+              "partial_group_activation",
+              "post_restart_verify_failed",
+              "rollback_failed"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "$schema": "https://wellmanifest.dev/schemas/service-update-policy/v1",
+      "schema": "wellmanifest.service-update-policy/v1",
+      "serviceId": "subactor.supervisor",
+      "packageRef": "pkg:subactor-supervisor",
+      "description": "Single immutable-symlink systemd service promoted by reconciler timer.",
+      "repository": "https://github.com/subactor/supervisor",
+      "targetBranch": "main",
+      "releaseBoundary": {
+        "mode": "immutable-symlink",
+        "mutableCheckoutExecutionForbidden": true,
+        "rawGitHookRestartForbidden": true
+      },
+      "trigger": {
+        "mechanism": "reconciler-timer",
+        "requireSourceAttestation": true,
+        "singleflightLockRequired": true,
+        "pollIntervalSeconds": 180
+      },
+      "releaseGroup": {
+        "coupling": "single-unit",
+        "contractVersionRequired": true,
+        "mismatchBehavior": "fail-loud-and-report",
+        "partialActivationPolicy": "abort-and-rollback",
+        "components": [
+          {
+            "id": "supervisor-daemon",
+            "kind": "systemd-service",
+            "role": "primary",
+            "order": 1,
+            "runtimeUnitRef": "unit:subactor-supervisor",
+            "mustWaitHealthy": true
+          }
+        ]
+      },
+      "promotion": {
+        "entrypointRef": "bin:promote-supervisor-release",
+        "preActivationSmokeRequired": true,
+        "retainRollbackArtifact": true,
+        "restartMethod": "systemd-restart",
+        "postRestartVerify": {
+          "requireActiveRevisionMatch": true,
+          "requireHealthProbe": true,
+          "timeoutSeconds": 60
+        }
+      },
+      "rollback": {
+        "automaticOnVerifyFailure": true,
+        "restorePreviousRelease": true,
+        "verifyRestoredState": true,
+        "onRollbackFailure": "needs_human"
+      },
+      "telemetry": {
+        "emitUrtlogReceipt": true,
+        "isolatedEventSinkRequired": true,
+        "mismatchDiagnosticCodes": ["release_mismatch", "revision_drift", "post_restart_verify_failed"]
+      }
+    },
+    {
+      "$schema": "https://wellmanifest.dev/schemas/service-update-policy/v1",
+      "schema": "wellmanifest.service-update-policy/v1",
+      "serviceId": "heyasa.shs-coupled-runtime",
+      "packageRef": "pkg:self-healing-sandboxes",
+      "description": "Coupled docker-compose router + host systemd worker atomic group with dependent pin updates.",
+      "repository": "https://github.com/heyasa/self-healing-sandboxes",
+      "targetBranch": "main",
+      "releaseBoundary": {
+        "mode": "immutable-slot",
+        "mutableCheckoutExecutionForbidden": true,
+        "rawGitHookRestartForbidden": true
+      },
+      "trigger": {
+        "mechanism": "validator-merge-receipt",
+        "requireSourceAttestation": true,
+        "singleflightLockRequired": true
+      },
+      "releaseGroup": {
+        "coupling": "coupled-atomic-group",
+        "contractVersionRequired": true,
+        "mismatchBehavior": "fail-loud-and-report",
+        "partialActivationPolicy": "abort-and-rollback",
+        "components": [
+          {
+            "id": "shs-router-container",
+            "kind": "docker-compose-service",
+            "role": "primary",
+            "order": 1,
+            "runtimeUnitRef": "compose:shs-router",
+            "mustWaitHealthy": true
+          },
+          {
+            "id": "shs-repo-worker",
+            "kind": "systemd-service",
+            "role": "peer",
+            "order": 2,
+            "runtimeUnitRef": "unit:shs-repo-worker",
+            "mustWaitHealthy": true
+          }
+        ]
+      },
+      "dependentPins": [
+        {
+          "id": "fair-executor-container-pin",
+          "pinKind": "container-id-for-image-digest",
+          "targetRef": "env:onedev-heyasa-ci-lane",
+          "preserveInvariants": ["image-digest-match", "network-none", "file-mode-0600"],
+          "atomicWriteRequired": true,
+          "dryRunBeforeInstall": true
+        },
+        {
+          "id": "domains-qualification-pin",
+          "pinKind": "qualification-profile-head",
+          "targetRef": "profile:maskservice-domains",
+          "preserveInvariants": ["validator-attested-sdk", "dry-run-suite-pass"],
+          "atomicWriteRequired": true,
+          "dryRunBeforeInstall": true
+        }
+      ],
+      "promotion": {
+        "entrypointRef": "bin:shs-promote-group",
+        "preActivationSmokeRequired": true,
+        "retainRollbackArtifact": true,
+        "restartMethod": "compose-recreate-preserving",
+        "postRestartVerify": {
+          "requireActiveRevisionMatch": true,
+          "requireHealthProbe": true,
+          "timeoutSeconds": 1800
+        }
+      },
+      "rollback": {
+        "automaticOnVerifyFailure": true,
+        "restorePreviousRelease": true,
+        "verifyRestoredState": true,
+        "onRollbackFailure": "needs_human"
+      },
+      "telemetry": {
+        "emitUrtlogReceipt": true,
+        "isolatedEventSinkRequired": true,
+        "mismatchDiagnosticCodes": ["release_mismatch", "revision_drift", "pin_stale", "partial_group_activation"]
+      }
+    }
+  ]
+}

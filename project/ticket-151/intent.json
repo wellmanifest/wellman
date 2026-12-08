@@ -1,0 +1,100 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-151",
+  "summary": "Validate wellmanifest.service-update-policy/v1 in deployment_check",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-151/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/deployment_check.py",
+    "src/wellman/schemas/service-update-policy.schema.json",
+    "tests/test_deployment_check.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "3ff09b4ff3b23c35371723b76f9aa5d47f7717d2",
+    "targetBranch": "main",
+    "outcome": "Bundle service-update-policy.schema.json from wellmanifest/deployment@7eb2f58 and enforce schema + semantic checks in wellman.deployment_check cleanly with unit tests.",
+    "nonGoals": [
+      "Do not modify runner.py, pyproject.toml, or unrelated pack checkers.",
+      "Do not require service-update-policy.json in repositories that do not declare it."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 5,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Bundle the upstream Draft 2020-12 service-update-policy schema in src/wellman/schemas/ and wire _inspect_service_update_policy + public inspect_service_update_policy inside src/wellman/deployment_check.py.",
+      "components": [
+        {
+          "name": "wellman-deployment-check",
+          "paths": [
+            "src/wellman/deployment_check.py",
+            "src/wellman/schemas/service-update-policy.schema.json",
+            "tests/test_deployment_check.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "Added inspect_service_update_policy() helper and service_update_policy posture summary field in inspect_deployment()."
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert deployment_check.py, remove bundled service-update-policy.schema.json, and revert test_deployment_check.py."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "sha256sum src/wellman/schemas/service-update-policy.schema.json"
+        ],
+        "evidence": "Digest matches 5cd81d4d5d88c7fa3867333a6f6646b82abea7a9870bf4b0f817c7d8a6292932 from wellmanifest/deployment@7eb2f58."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "pytest tests/test_deployment_check.py"
+        ],
+        "evidence": "Schema and semantic findings pass positive and negative unit tests."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "pytest tests/test_deployment_check.py tests/test_cli.py -k deployment"
+        ],
+        "evidence": "Backward-compatible absent posture, present valid posture, and non-duplicated invalid findings verified."
+      },
+      {
+        "criterion": "AC-04",
+        "commands": [
+          "./project/governance-check.sh --actor agent",
+          "wellman check"
+        ],
+        "evidence": "Governance check and wellman check pass cleanly."
+      }
+    ]
+  }
+}

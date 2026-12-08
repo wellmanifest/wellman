@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-08
+
+### Added
+- Add `wellmanifest/semver` `SEMVER-025`/`SEMVER-026` material-change bump enforcement (`wellman.semver_bump`), `wellman semver check-bump`, `wellman semver bump` / `wellman bump` CLI helpers, and `schemas/bump-policy.schema.json` (`ticket-155`).
+
+### Fixed
+- Inspect called same-package CLI helpers and module-level `try`/`if`/`with` definitions in `PYTHON-DIST-002` (`ticket-153`, `ticket-154`, `ticket-156`).
+
+### Changed
+- Bump `wellman` release metadata to `0.24.0` (`ticket-157`).
+
 ## [0.23.8] - 2026-12-08
 
 ### Added

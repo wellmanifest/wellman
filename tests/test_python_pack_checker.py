@@ -384,3 +384,44 @@ def test_python_dist_001_rejects_non_equivalent_prerelease_or_numeric_versions(t
         findings = check_python_pack(case_dir)
         assert [f.code for f in findings] == ["PYTHON-DIST-001"]
         assert "version_mismatch" in findings[0].message
+
+
+def test_python_dist_002_recognizes_click_version_option(tmp_path: Path) -> None:
+    def _build_case(name: str, cli_source: str) -> List[Any]:
+        case_dir = tmp_path / name
+        case_dir.mkdir()
+        (case_dir / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+        (case_dir / "pyproject.toml").write_text(
+            '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+            '[project]\nname = "demo-pkg"\nversion = "1.0.0"\n\n'
+            '[project.scripts]\ndemo = "demo_pkg.cli:main"\n',
+            encoding="utf-8",
+        )
+        (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+        pkg = case_dir / "demo_pkg"
+        pkg.mkdir()
+        (pkg / "__init__.py").write_bytes(b"")
+        (pkg / "cli.py").write_text(cli_source, encoding="utf-8")
+        return [f for f in check_python_pack(case_dir) if f.code == "PYTHON-DIST-002"]
+
+    assert _build_case(
+        "click_attr",
+        "import click\n\n@click.group()\n@click.version_option(package_name='demo-pkg')\ndef main():\n    pass\n",
+    ) == []
+    assert _build_case(
+        "click_direct",
+        "from click import group, version_option\n\n@group()\n@version_option('1.2.3')\ndef main():\n    pass\n",
+    ) == []
+
+    custom_flag = _build_case(
+        "click_custom_flag",
+        "import click\n\n@click.group()\n@click.version_option(None, '-V')\ndef main():\n    pass\n",
+    )
+    assert len(custom_flag) == 1 and custom_flag[0].severity == "WARNING"
+
+    comment_only = _build_case(
+        "comment_only",
+        "# click.version_option()\ndef main():\n    pass\n",
+    )
+    assert len(comment_only) == 1 and comment_only[0].severity == "WARNING"
+

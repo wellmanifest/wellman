@@ -45,6 +45,38 @@ _SEMVER_PRERELEASE_RE = re.compile(
     r"(?:\+(?P<local>[A-Za-z0-9._-]+))?$",
     re.IGNORECASE,
 )
+_VERSION_TOKEN_RE = re.compile(r"^v?(\d+\.\d+(?:\.\d+)?(?:[-+.]?[A-Za-z0-9.]+)?)$")
+_CURRENT_VERSION_HEADING_RE = re.compile(r"^#{1,6}\s+current\s+version\b", re.IGNORECASE)
+_VERSION_KV_RE = re.compile(r"^(?:current\s+)?version\s*:\s*`?([^`\s]+)`?$", re.IGNORECASE)
+
+
+def _parse_version_file(raw_text: str) -> str:
+    """Extract the package version from a plain-text or Markdown VERSION file."""
+    text = raw_text.strip()
+    if not text:
+        return ""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(lines) == 1:
+        return lines[0]
+
+    for idx, line in enumerate(lines):
+        if _CURRENT_VERSION_HEADING_RE.match(line):
+            for candidate_line in lines[idx + 1:]:
+                if candidate_line.startswith("#"):
+                    break
+                candidate = candidate_line.strip("`").strip()
+                if _VERSION_TOKEN_RE.fullmatch(candidate):
+                    return candidate
+
+    for line in lines:
+        candidate = line.strip("`").strip()
+        if _VERSION_TOKEN_RE.fullmatch(candidate):
+            return candidate
+        kv_match = _VERSION_KV_RE.match(line)
+        if kv_match and _VERSION_TOKEN_RE.fullmatch(kv_match.group(1)):
+            return kv_match.group(1)
+
+    return lines[0]
 
 
 def _normalize_version_for_compare(raw: str) -> str:
@@ -1028,7 +1060,7 @@ def check_python_pack(root: Path, *, require_goal_config: bool = True) -> List[F
                 remediation="Ensure VERSION is a regular UTF-8 file.",
             ))
         else:
-            file_version = ver_raw.decode("utf-8", errors="replace").strip()
+            file_version = _parse_version_file(ver_raw.decode("utf-8", errors="replace"))
             if declared_version and file_version and not _versions_equivalent(declared_version, file_version):
                 findings.append(Finding(
                     code="PYTHON-DIST-001",

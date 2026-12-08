@@ -386,6 +386,37 @@ def test_python_dist_001_rejects_non_equivalent_prerelease_or_numeric_versions(t
         assert "version_mismatch" in findings[0].message
 
 
+def test_python_dist_001_accepts_markdown_version_file(tmp_path: Path) -> None:
+    (tmp_path / "VERSION").write_text(
+        "# Version\n\n## Current Version\n\n`0.12.0`\n\nRelease freeze note.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo-pkg"\nversion = "0.12.0"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+
+    assert check_python_pack(tmp_path) == []
+
+
+def test_python_dist_001_rejects_mismatched_markdown_version_file(tmp_path: Path) -> None:
+    (tmp_path / "VERSION").write_text(
+        "# Version\n\n## Current Version\n\n`0.13.0`\n\nRelease note.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo-pkg"\nversion = "0.12.0"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+
+    findings = check_python_pack(tmp_path)
+    assert [f.code for f in findings] == ["PYTHON-DIST-001"]
+    assert "version_mismatch" in findings[0].message
+    assert "'0.13.0'" in findings[0].message
+
+
 def test_python_dist_002_recognizes_click_version_option(tmp_path: Path) -> None:
     def _build_case(name: str, cli_source: str) -> List[Any]:
         case_dir = tmp_path / name

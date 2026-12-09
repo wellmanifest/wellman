@@ -551,7 +551,30 @@ class ConformanceRunner:
         ):
             if req_id in registered_reqs:
                 findings.extend(fn())
+        # 11. Delivery integrity: Planfile GitHub sync binding, local Validator
+        # secret-pattern parity and runtime drift status.
+        findings.extend(self.check_planfile_github_sync())
+        findings.extend(self.check_validator_secret_parity())
+        findings.extend(self.check_runtime_drift())
         return findings
+
+    def check_planfile_github_sync(self) -> List[Finding]:
+        """Bind a Planfile store to the GitHub remote the repository publishes to."""
+        from wellman.planfile_sync_check import check_planfile_github_sync
+
+        return check_planfile_github_sync(self.root)
+
+    def check_validator_secret_parity(self) -> List[Finding]:
+        """Compare the local secret scan with the independent Validator App scanner."""
+        from wellman.secret_parity_check import check_validator_secret_parity
+
+        return check_validator_secret_parity(self.root)
+
+    def check_runtime_drift(self) -> List[Finding]:
+        """Report runtime and deployment drift instead of skipping runtime enforcement."""
+        from wellman.runtime_drift_check import check_runtime_drift
+
+        return check_runtime_drift(self.root)
 
     def check_local_ci_publication(self) -> List[Finding]:
         """Report the publication route scope; the unrestricted default needs no file."""
@@ -1448,7 +1471,9 @@ class ConformanceRunner:
             "wellmanifest/new-project": self.validator.run_all_validations,
             "wellmanifest/git-lifecycle": self.check_git_lifecycle,
             "wellmanifest/worktrees": self.check_worktrees,
-            "wellmanifest/ticket-lifecycle": self.check_ticket_lifecycle,
+            "wellmanifest/ticket-lifecycle": lambda: (
+                self.check_ticket_lifecycle() + self.check_planfile_github_sync()
+            ),
             "wellmanifest/merge": self.check_local_ci_publication,
             "wellmanifest/validation-attestation": self.check_local_ci_publication,
             "wellmanifest/agent": self.check_agent_hosts,
@@ -1473,13 +1498,17 @@ class ConformanceRunner:
             "wellmanifest/project-ssot": lambda: self.check_ssot(require_present=True),
             "wellmanifest/hostguard": self.check_hostguard,
             "wellmanifest/flowguard": self.check_flowguard,
-            "wellmanifest/deployment": self.check_deployment,
+            "wellmanifest/deployment": lambda: (
+                self.check_deployment() + self.check_runtime_drift()
+            ),
             "wellmanifest/semver": self.check_semver,
             "wellmanifest/taskand": self.check_taskand,
             "wellmanifest/data-plane": self.check_data_plane,
             "wellmanifest/nolimits": self.check_nolimits,
             "wellmanifest/auth-lifecycle": self.check_auth_lifecycle,
-            "wellmanifest/secrets": self.check_secrets,
+            "wellmanifest/secrets": lambda: (
+                self.check_secrets() + self.check_validator_secret_parity()
+            ),
             "wellmanifest/clonerd": self.check_clonerd,
             "wellmanifest/llm-account-tool": self.check_llm_account_tool,
             "wellmanifest/nl-uri-dsl-llm": self.check_nl_uri_dsl_llm,

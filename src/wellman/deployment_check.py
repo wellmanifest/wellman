@@ -225,10 +225,13 @@ def inspect_deployment(root: Path, binding_ref: Optional[str] = None, binding_fi
             if status != "digest_matches":
                 findings.append(Finding("GOV-DEPLOYMENT-BINDING-UNVERIFIED", f"Trusted inventory comparison returned {status}.",
                                         remediation="Resolve the declared logical target through the owning executor and compare the exact versioned bytes."))
+    from wellman.runtime_drift_check import inspect_runtime_drift
+
     return {"standard": "wellmanifest/deployment", "valid": not findings,
             "target": target, "binding_status": status, "automation": automation_posture,
             "service_update_policy": service_update_posture,
             "runtime_enforcement": "not_checked",
+            "deployment_drift": inspect_runtime_drift(root),
             "deployment_authorized": False, "findings": [f.to_dict() for f in findings]}
 
 

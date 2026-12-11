@@ -40,18 +40,39 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m wellman.check_attestation attest --root . --output "$RUNNER_TEMP/check-attestation.json"
-          python -m wellman.check_attestation verify --attestation "$RUNNER_TEMP/check-attestation.json" \
+          attestation="$RUNNER_TEMP/check-attestation.json"
+          status=0
+          python -m wellman.check_attestation attest --root . --output "$attestation" || status=$?
+          if [ -f "$attestation" ]; then
+            # Name every blocking finding in the log and the job summary.
+            python - "$attestation" <<'PY'
+          import json, os, sys
+          document = json.load(open(sys.argv[1], encoding="utf-8"))
+          result, subject = document["result"], document["subject"]
+          lines = [f"### wellman check for {subject['headSha'][:12]}: {result['errorCount']} error(s), {result['warningCount']} warning(s)", ""]
+          for finding in document["findings"]:
+              if finding["severity"] == "ERROR":
+                  print(f"::error file={finding.get('path') or '.'},title={finding['code']}::{finding['message']}")
+              lines.append(f"- `{finding['severity']}` `{finding['code']}` {finding.get('path', '')}: {finding['message']}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY
+          fi
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          python -m wellman.check_attestation verify --attestation "$attestation" \
             --root . --head "$(git rev-parse HEAD)" --tool-version "$(cat VERSION)"
 
       - name: Test suite
         run: python -m pytest -q
 
+      # Uploaded even when the evidence fails so the findings can be read;
+      # the publish job still re-verifies and refuses failing evidence.
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: check-attestation
           path: ${{ runner.temp }}/check-attestation.json
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   publish:
     name: Build and publish to PyPI

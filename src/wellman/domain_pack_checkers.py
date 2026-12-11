@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -603,5 +604,55 @@ def check_brand_pack(root: Path) -> List[Finding]:
                     f"{rel} contrast pair '{pair.get('name', 'pair')}' ({fg} on {bg}) ratio {ratio:.2f}:1 is below WCAG AA {min_ratio:.1f}:1.",
                     rel,
                     f"Adjust foreground/background colors to achieve at least {min_ratio:.1f}:1 contrast.",
+                ))
+    return findings
+
+
+def check_menu_pack(root: Path) -> List[Finding]:
+    """Validate the wellmanifest.menu/v1 declarative menu and SVG icon registry."""
+    candidates = _existing_files(root, (".governance/menu.json", "menu.json"))
+    for path in sorted(root.rglob("*.menu.json")):
+        if path not in candidates:
+            candidates.append(path)
+    if not candidates:
+        return [_err(
+            "GOV-MENU-MISSING",
+            "Repository requires wellmanifest/menu but no menu declaration (.governance/menu.json or *.menu.json) was found.",
+            ".governance/menu.json",
+            "Add a wellmanifest.menu/v1 menu document (see wellmanifest/menu).",
+        )]
+    try:
+        from wellman._bundled.menu_check import check_config
+        from wellman._bundled.menu_icons import MENU_ICONS
+    except Exception as exc:
+        return [_err(
+            "GOV-MENU-INVALID",
+            f"menu checker is unavailable: {exc}",
+            ".governance/menu.json",
+            "Reinstall the wellman runtime.",
+        )]
+    findings: List[Finding] = []
+    with tempfile.TemporaryDirectory(prefix="wellman-menu-icons-") as tmp:
+        icons_dir = Path(tmp)
+        for name, svg in MENU_ICONS.items():
+            (icons_dir / f"{name}.svg").write_text(svg, encoding="utf-8")
+        for path in candidates:
+            rel = _rel(root, path)
+            try:
+                doc = _unique_json_load(path)
+            except Exception as exc:
+                findings.append(_err(
+                    "GOV-MENU-INVALID",
+                    f"{rel} contains invalid JSON: {exc}",
+                    rel,
+                    f"Fix JSON syntax in {rel}.",
+                ))
+                continue
+            for raw in check_config(doc, icons_dir):
+                findings.append(_err(
+                    f"GOV-{raw['code']}",
+                    f"{rel}: {raw['message']}",
+                    rel,
+                    f"Fix {raw.get('path', rel)} (see wellmanifest/menu).",
                 ))
     return findings

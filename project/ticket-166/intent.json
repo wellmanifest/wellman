@@ -1,0 +1,31 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-166",
+  "summary": "Register wellmanifest/menu in the standards catalog",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-166/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/registry.py",
+    "src/wellman/applicability.py",
+    "src/wellman/domain_pack_checkers.py",
+    "src/wellman/runner.py",
+    "src/wellman/schemas/standard-packs.json",
+    "src/wellman/_bundled/menu_check.py",
+    "src/wellman/_bundled/menu_icons.py",
+    "tests/test_domain_pack_checkers.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

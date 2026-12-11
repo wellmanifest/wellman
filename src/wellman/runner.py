@@ -529,6 +529,8 @@ class ConformanceRunner:
             findings.extend(self.check_gui())
         if "wellmanifest/brand" in registered_reqs or (self.root / ".governance" / "brand.json").is_file():
             findings.extend(self.check_brand())
+        if "wellmanifest/menu" in registered_reqs or (self.root / ".governance" / "menu.json").is_file():
+            findings.extend(self.check_menu())
         if "wellmanifest/dependency-updates" in registered_reqs or (
             self.root / ".governance" / "dependency-updates.json"
         ).is_file() or (self.root / ".governance" / "dependency-update-plan.json").is_file():
@@ -1143,6 +1145,11 @@ class ConformanceRunner:
         from wellman.domain_pack_checkers import check_brand_pack
         return check_brand_pack(self.root)
 
+    def check_menu(self) -> List[Finding]:
+        """Validate wellmanifest/menu declarative navigation and SVG icons."""
+        from wellman.domain_pack_checkers import check_menu_pack
+        return check_menu_pack(self.root)
+
     def check_taskand(self) -> List[Finding]:
         """Validate wellmanifest/taskand capsule contracts, grants, bundles, and DAG task orchestration."""
         from wellman.uri_pack_checkers import check_taskand_pack
@@ -1533,6 +1540,7 @@ class ConformanceRunner:
             "wellmanifest/anonym": self.check_anonym,
             "wellmanifest/gui": self.check_gui,
             "wellmanifest/brand": self.check_brand,
+            "wellmanifest/menu": self.check_menu,
             "wellmanifest/dependency-updates": self.check_dependency_updates,
         }
         check = checks.get(standard_id)

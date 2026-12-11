@@ -253,6 +253,14 @@ def test_gui_and_brand_registered_with_aliases_and_applicability():
     assert "wellmanifest/brand" in RULES
 
 
+def test_menu_registered_with_alias_and_schema():
+    from wellman.registry import STANDARDS_CATALOG, get_standard
+
+    assert "wellmanifest/menu" in STANDARDS_CATALOG
+    assert get_standard("menu").id == "wellmanifest/menu"
+    assert get_standard("wellmanifest/menu").schemas == ["models/menu.schema.json"]
+
+
 def test_gui_pack_validates_view_schemas_layout_and_tui_parity(tmp_path):
     assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/gui")] == ["GOV-GUI-MISSING"]
 

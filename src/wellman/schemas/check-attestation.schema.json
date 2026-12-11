@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.org/schemas/wellman/check-attestation.schema.json",
+  "title": "wellman exact-head check attestation",
+  "description": "Machine-readable evidence that wellman check ran on one exact, pristine head. Not an approval: unsigned and produced by the checked party.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "approval", "tool", "subject", "scope", "result", "findings", "createdAt", "evidenceDigest"],
+  "properties": {
+    "schema": {"const": "wellman.check-attestation/v1"},
+    "approval": {"const": false},
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"const": "wellman"},
+        "version": {"type": "string", "minLength": 1}
+      }
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "headSha", "treeSha"],
+      "properties": {
+        "repository": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "headSha": {"$ref": "#/$defs/objectId"},
+        "treeSha": {"$ref": "#/$defs/objectId"}
+      }
+    },
+    "scope": {"type": "string", "minLength": 1},
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valid", "errorCount", "warningCount", "findingsDigest"],
+      "properties": {
+        "valid": {"type": "boolean"},
+        "errorCount": {"type": "integer", "minimum": 0},
+        "warningCount": {"type": "integer", "minimum": 0},
+        "findingsDigest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1},
+          "severity": {"enum": ["ERROR", "WARNING", "INFO"]},
+          "message": {"type": "string"},
+          "path": {"type": "string"},
+          "remediation": {"type": "string"}
+        }
+      }
+    },
+    "createdAt": {"type": "string", "format": "date-time"},
+    "evidenceDigest": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "objectId": {"type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"},
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+  }
+}

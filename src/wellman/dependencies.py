@@ -544,6 +544,15 @@ def parse_requirement_spec(raw: str, *, group: str = "dependencies") -> Optional
     }
 
 
+def _is_literal_version(value: str) -> bool:
+    """A templated install (``wellman==${standard_version}``) is not a hardcoded pin.
+
+    The workflow may size the version from a variable or from ``${{ }}`` expansion; reporting that as
+    a stale pin sends the operator to edit a file that carries no version at all.
+    """
+    return "$" not in value and "{" not in value and value.strip() != ""
+
+
 def _scan_hardcoded_wellman_pins(root: Path) -> List[Dict[str, str]]:
     hits: List[Dict[str, str]] = []
     scripts_dir = root / "scripts"
@@ -567,9 +576,11 @@ def _scan_hardcoded_wellman_pins(root: Path) -> List[Dict[str, str]]:
                 continue
             rel = str(wf.relative_to(root))
             for match in _WORKFLOW_WELLMAN_PIN_RE.finditer(text):
-                hits.append({"path": rel, "kind": "workflow-wellman-pin", "pinned": match.group(1)})
+                if _is_literal_version(match.group(1)):
+                    hits.append({"path": rel, "kind": "workflow-wellman-pin", "pinned": match.group(1)})
             for match in _WORKFLOW_GOAL_PIN_RE.finditer(text):
-                hits.append({"path": rel, "kind": "workflow-goal-pin", "pinned": match.group(1)})
+                if _is_literal_version(match.group(1)):
+                    hits.append({"path": rel, "kind": "workflow-goal-pin", "pinned": match.group(1)})
     return hits
 
 

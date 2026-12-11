@@ -259,12 +259,14 @@ def _emit_remediation_ticket(path: Path, repository: str) -> tuple[Optional[str]
             break
         if "Unknown option: --writer-actor" not in text:
             break
-    match = re.search(r"ticket-[0-9]{3,}", text)
+    # Only an allocator that says it allocated may be believed: a refusal routinely prints the ids
+    # of existing tickets (the autonomy board line), which a loose search would report as success.
+    match = re.search(r"Successfully allocated (ticket-[0-9]{3,})", text)
     if match is None:
         diagnostic = next((line for line in text.splitlines() if line.startswith("GOV-")), "")
-        diagnostic = diagnostic or text.strip().splitlines()[-1] if text.strip() else "no output"
+        diagnostic = diagnostic or (text.strip().splitlines()[-1] if text.strip() else "no output")
         return None, f"remediation ticket refused for {repository}: {diagnostic[:200]}"
-    return match.group(0), None
+    return match.group(1), None
 
 
 def _json_bytes(value: Any) -> bytes:

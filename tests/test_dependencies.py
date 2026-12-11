@@ -158,6 +158,28 @@ def test_check_dependency_updates_flags_dependabot_and_hardcoded_pins(tmp_path: 
     assert len(hardcoded) == 2
 
 
+def test_templated_workflow_install_is_not_a_hardcoded_pin(tmp_path: Path):
+    (tmp_path / ".governance").mkdir()
+    (tmp_path / ".governance" / "dependency-updates.json").write_text(
+        json.dumps({"schema": POLICY_SCHEMA, "mode": "propose-only"}),
+        encoding="utf-8",
+    )
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / "new-ticket.sh").write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "governance.yml").write_text(
+        'run: python3 -m pip install "wellman==${standard_version}"\n'
+        'run: python3 -m pip install "wellman==0.20.168"\n',
+        encoding="utf-8",
+    )
+
+    findings = check_dependency_updates(tmp_path)
+    hardcoded = [f for f in findings if f.code == "GOV-DEP-HARDCODED-VERSION"]
+
+    assert len(hardcoded) == 1
+    assert "0.20.168" in hardcoded[0].message
+
+
 def test_validate_update_plan_enforces_safety_and_blocks_authority():
     reg = _sample_registry()
     plan = _sample_plan()

@@ -69,7 +69,6 @@ where = ["src"]
 wellman = [
     "schemas/*.json",
     "_bundled/*.py",
-    "_bundled/menu_icons/*.svg",
 ]
 
 [tool.costs]

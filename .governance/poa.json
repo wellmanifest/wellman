@@ -1,0 +1,103 @@
+{
+  "schema": "wellmanifest.poa/v1",
+  "process_id": "proc://wellman/release/command/publish",
+  "version": "0.1.0",
+  "name": "Deliver a change and publish a wellman release",
+  "assurance": {
+    "declaration": "descriptive plan of action for wellman delivery and release; not an issued grant or execution receipt",
+    "runtime_enforcement": "partial: new-project change leases, the pre-commit hook, the governance workflow and the publish evidence gate enforce it; nothing else does",
+    "s5_claimed": false,
+    "source_pin": {
+      "repository": "https://github.com/wellmanifest/wellman",
+      "commit": "e9e73247cf4e7137142b0117faec712c632037af",
+      "version": "0.24.0",
+      "checker": "src/wellman/catalog_pack_checkers.py",
+      "checker_sha256": "e208f5615dc51d89bd7d2d38684a9d873d149c53edc63e202255337675563b83",
+      "scope": "implemented static checks; not a complete profile JSON Schema or runtime certification"
+    }
+  },
+  "execution_model": "Descriptive finite DAG of the operations that exist today. Each step names the command that performs it; this JSON is not interpreted as an authority-bearing plan.",
+  "preconditions": [
+    "An owned workstream path for every changed file",
+    "A clean primary checkout"
+  ],
+  "steps": [
+    {
+      "id": "allocate-ticket",
+      "action": "./project/new-ticket.sh -w <workstream> --path <path>",
+      "depends_on": []
+    },
+    {
+      "id": "implement",
+      "action": "edit inside .worktrees/ticket-NNN-* within allowedPaths",
+      "depends_on": [
+        "allocate-ticket"
+      ]
+    },
+    {
+      "id": "governance-gate",
+      "action": "./project/governance-check.sh",
+      "depends_on": [
+        "implement"
+      ]
+    },
+    {
+      "id": "test-suite",
+      "action": "python -m pytest -q",
+      "depends_on": [
+        "implement"
+      ]
+    },
+    {
+      "id": "pull-request",
+      "action": "push with the lease environment and open a pull request carrying 'Ticket: ticket-NNN'",
+      "depends_on": [
+        "governance-gate",
+        "test-suite"
+      ]
+    },
+    {
+      "id": "merge",
+      "action": "Validator App merges after the governance workflow and local verification pass",
+      "depends_on": [
+        "pull-request"
+      ]
+    },
+    {
+      "id": "settle-ticket",
+      "action": "terminal receipt, then .governance/terminal_lease_release.py --settle-verified --apply",
+      "depends_on": [
+        "merge"
+      ]
+    },
+    {
+      "id": "tag-release",
+      "action": "owner creates the v<VERSION> tag from clean main",
+      "depends_on": [
+        "merge"
+      ]
+    },
+    {
+      "id": "attest-exact-head",
+      "action": "python -m wellman.check_attestation attest --root . --output check-attestation.json",
+      "depends_on": [
+        "tag-release"
+      ]
+    },
+    {
+      "id": "verify-release-evidence",
+      "action": "python -m wellman.check_attestation verify --attestation check-attestation.json --head $GITHUB_SHA --tool-version $(cat VERSION)",
+      "depends_on": [
+        "attest-exact-head"
+      ]
+    },
+    {
+      "id": "publish",
+      "action": "python -m build, then PyPI trusted publishing and a GitHub Release carrying the attestation",
+      "depends_on": [
+        "verify-release-evidence"
+      ]
+    }
+  ],
+  "failure_policy": "Any failing step stops the process; a blocked release-evidence step is fixed by a new ticket, never by publishing without evidence."
+}

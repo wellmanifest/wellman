@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -209,6 +210,12 @@ def _manifest_write_blocker(path: Path, manifest: Optional[Dict[str, Any]], upda
     return None
 
 
+PRIMARY_CHECKOUT_BLOCKER = (
+    "governed primary checkout requires ticket allocation via ./project/new-ticket.sh "
+    "(never write directly on main); run inside a ticket worktree or emit remediation tickets"
+)
+
+
 def _primary_checkout_write_blocker(path: Path) -> Optional[str]:
     """Block fleet write operations on governed primary/main checkouts (PLF-006)."""
     allocator = path / "project" / "new-ticket.sh"
@@ -218,11 +225,46 @@ def _primary_checkout_write_blocker(path: Path) -> Optional[str]:
     proc = _git(path, "symbolic-ref", "--quiet", "--short", "HEAD")
     branch = proc.stdout.strip() if proc.returncode == 0 else ""
     if is_primary or branch in {"main", "master"}:
-        return (
-            "governed primary checkout requires ticket allocation via ./project/new-ticket.sh "
-            "(never write directly on main); run inside a ticket worktree or emit remediation tickets"
-        )
+        return PRIMARY_CHECKOUT_BLOCKER
     return None
+
+
+def _emit_remediation_ticket(path: Path, repository: str) -> tuple[Optional[str], Optional[str]]:
+    """Create a remediation ticket in a governed checkout instead of writing on main.
+
+    The blocker text of :func:`_primary_checkout_write_blocker` already tells the operator to
+    "run inside a ticket worktree or emit remediation tickets"; this is the second half.
+    Returns ``(ticket, None)`` on success and ``(None, reason)`` when the allocator refuses.
+    """
+    allocator = path / "project" / "new-ticket.sh"
+    if not allocator.exists() and not allocator.is_symlink():
+        return None, "governed checkout has no ./project/new-ticket.sh to emit a remediation ticket"
+    title = "adopt the wellmanifest baseline files that fleet adoption cannot write on main"
+    base = ["bash", str(allocator), "-t", title, "-w", "governance", "--path", ".governance/**"]
+    actor = os.environ.get("NEW_PROJECT_WRITER_ACTOR", "")
+    session = os.environ.get("NEW_PROJECT_WRITER_SESSION", "")
+    identity = ["--writer-actor", actor, "--writer-session", session] if actor and session else []
+    attempts = [base + identity, base] if identity else [base]
+    text = ""
+    for command in attempts:
+        try:
+            proc = subprocess.run(
+                command, cwd=str(path), capture_output=True, text=True, timeout=180, check=False,
+                env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, f"remediation ticket could not be requested: {exc}"
+        text = f"{proc.stdout or ''}{proc.stderr or ''}"
+        if proc.returncode == 0:
+            break
+        if "Unknown option: --writer-actor" not in text:
+            break
+    match = re.search(r"ticket-[0-9]{3,}", text)
+    if match is None:
+        diagnostic = next((line for line in text.splitlines() if line.startswith("GOV-")), "")
+        diagnostic = diagnostic or text.strip().splitlines()[-1] if text.strip() else "no output"
+        return None, f"remediation ticket refused for {repository}: {diagnostic[:200]}"
+    return match.group(0), None
 
 
 def _json_bytes(value: Any) -> bytes:
@@ -336,7 +378,8 @@ def build_plan(root: Path, target: str, recursive: Optional[bool] = None, allow_
     }
 
 
-def apply_plan(plan: Dict[str, Any], target: str, update_manifests: bool = False, sync_agents: bool = True) -> Dict[str, Any]:
+def apply_plan(plan: Dict[str, Any], target: str, update_manifests: bool = False, sync_agents: bool = True,
+               emit_ticket: bool = False) -> Dict[str, Any]:
     """Apply only the actions present in a previously built plan."""
 
     if plan.get("schema") != PLAN_SCHEMA or plan.get("target") != target:
@@ -345,6 +388,22 @@ def apply_plan(plan: Dict[str, Any], target: str, update_manifests: bool = False
     for item in plan["repositories"]:
         result = dict(item)
         if not item["ready"]:
+            attempts_emission = (
+                emit_ticket
+                and item.get("actions")
+                and item.get("blockers")
+                and all(PRIMARY_CHECKOUT_BLOCKER in blocker for blocker in item["blockers"])
+            )
+            if attempts_emission:
+                ticket, ticket_blocker = _emit_remediation_ticket(Path(item["path"]), item["repository"])
+                result["ticket"] = ticket
+                if ticket is None:
+                    result["blockers"] = [*item["blockers"], ticket_blocker]
+                    result["status"] = "skipped"
+                else:
+                    result["status"] = "ticket-emitted"
+                results.append(result)
+                continue
             result["status"] = "skipped"
             results.append(result)
             continue

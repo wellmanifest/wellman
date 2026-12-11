@@ -34,6 +34,9 @@ SUPPORTED_DOCS_POLICIES = {
         "fac05e720ec49370ba393e817a4a03b895d7ed33828e09b3420f9fcfb09264b0",
     "fdb0fcaa7c606dc2503cabb71eff64d5f86ee659":
         "affe2ca5700b8225829d110ef704c793e280efae2349751ab7e3f3ef3303126e",
+    # wellmanifest/docs#31: logs error runbooks exempt from --base discovery
+    "68b1dedf00b88649ad6fff9e309554d5ee5478d2":
+        "76cbcea711557c2929bc7c1373bb81d0740128bb154bf22221e47526d2bb4351",
 }
 DOCS_ADOPTION_SCHEMA = "wellmanifest.docs/adoption/v1"
 DOCS_STANDARD_ID = "wellmanifest/docs"

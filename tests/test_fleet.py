@@ -148,6 +148,25 @@ def test_fleet_records_allocator_refusal_instead_of_guessing(tmp_path):
     assert not (repo / ".governance").exists()
 
 
+def test_fleet_ignores_ticket_ids_printed_by_a_refusal(tmp_path):
+    """A refused allocation prints other tickets on its board line; that is not an allocation."""
+    repo = make_repository(tmp_path, "governed-board")
+    _write_allocator(
+        repo,
+        "#!/usr/bin/env bash\n"
+        "echo 'idle takeover candidates: ticket-033, ticket-034, ticket-032'\n"
+        "echo 'GOV-WORK-START-001: reuse existing work before new allocation' >&2\n"
+        "exit 1\n",
+    )
+    plan = build_plan(repo, "baseline", allow_dirty=True)
+
+    result = apply_plan(plan, "baseline", emit_ticket=True)["repositories"][0]
+
+    assert result["status"] == "skipped"
+    assert result["ticket"] is None
+    assert any("remediation ticket refused" in blocker for blocker in result["blockers"])
+
+
 def test_fleet_without_emit_ticket_keeps_the_governed_blocker(tmp_path):
     repo = make_repository(tmp_path, "governed-strict")
     _write_allocator(repo, "#!/usr/bin/env bash\necho 'Successfully allocated ticket-777'\n")

@@ -89,7 +89,8 @@
           "Dockerfile*",
           "compose*.yml",
           "compose*.yaml",
-          "infra/**"
+          "infra/**",
+          ".github/workflows/publish.yml"
         ]
       },
       "integration": {

@@ -1,14 +1,62 @@
 name: publish
 
+# STD-04: a release is published only with exact-head evidence. The evidence
+# job attests `wellman check` for the exact checked-out head
+# (python -m wellman.check_attestation) and runs the test suite; the publish
+# job re-verifies that attestation against the tagged head before building.
+# Missing, stale, tampered or failing evidence blocks the release.
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/publish.yml"
+      - "src/wellman/check_attestation.py"
+      - "src/wellman/schemas/check-attestation.schema.json"
 
 jobs:
+  evidence:
+    name: Exact-head evidence
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Dependencies only: installing the project would build in-tree and leave
+      # build/ and *.egg-info, which no commit contains.
+      - name: Install dependencies
+        run: python -m pip install "jsonschema>=4.18,<5" "pytest>=7.0"
+
+      - name: Attest wellman check for the exact head
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m wellman.check_attestation attest --root . --output "$RUNNER_TEMP/check-attestation.json"
+          python -m wellman.check_attestation verify --attestation "$RUNNER_TEMP/check-attestation.json" \
+            --root . --head "$(git rev-parse HEAD)" --tool-version "$(cat VERSION)"
+
+      - name: Test suite
+        run: python -m pytest -q
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check-attestation
+          path: ${{ runner.temp }}/check-attestation.json
+          if-no-files-found: error
+
   publish:
     name: Build and publish to PyPI
+    needs: evidence
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -20,6 +68,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: check-attestation
+          path: ${{ runner.temp }}/evidence
+
+      - name: Release gate (exact-head evidence)
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m pip install "jsonschema>=4.18,<5"
+          python -m wellman.check_attestation verify --attestation "$RUNNER_TEMP/evidence/check-attestation.json" \
+            --root . --head "$GITHUB_SHA" --tool-version "$(cat VERSION)"
+          cp "$RUNNER_TEMP/evidence/check-attestation.json" "$RUNNER_TEMP/wellman-check-attestation.json"
 
       - name: Install build tools
         run: pip install build twine
@@ -35,5 +97,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: |
+            dist/*
+            ${{ runner.temp }}/wellman-check-attestation.json
           generate_release_notes: true

@@ -685,7 +685,7 @@ def cmd_fleet_adopt(args: argparse.Namespace) -> int:
         _print_fleet_payload(plan, args.json)
         print("dry-run only; pass --apply to write changes", file=sys.stderr)
         return 0 if plan["blocked"] == 0 else 2
-    payload = apply_plan(plan, args.target, args.update_manifests)
+    payload = apply_plan(plan, args.target, args.update_manifests, emit_ticket=args.emit_ticket)
     _print_fleet_payload(payload, args.json)
     return 0 if plan["blocked"] == 0 and all(
         item.get("status") == "updated" for item in payload["repositories"]
@@ -919,6 +919,10 @@ def build_parser() -> argparse.ArgumentParser:
         fleet_parser.add_argument("--json", action="store_true")
         if command == "adopt":
             fleet_parser.add_argument("--apply", action="store_true", help="Actually write the planned changes")
+            fleet_parser.add_argument(
+                "--emit-ticket", action="store_true",
+                help="Emit a remediation ticket in governed checkouts instead of refusing to write on main",
+            )
         fleet_parser.set_defaults(func=handler)
 
     p_fleet_check = fleet_commands.add_parser("check", help="Run wellman checks across repositories")

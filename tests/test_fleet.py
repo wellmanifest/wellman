@@ -111,7 +111,56 @@ def test_fleet_rejects_target_substitution(tmp_path):
     assert not (repo / ".governance").exists()
 
 
-def test_fleet_noop_preserves_policy_docs_and_locks(tmp_path):
+def _write_allocator(repo, body):
+    (repo / "project").mkdir(exist_ok=True)
+    script = repo / "project/new-ticket.sh"
+    script.write_text(body, encoding="utf-8")
+    script.chmod(0o755)
+
+
+def test_fleet_emits_remediation_ticket_in_governed_checkout(tmp_path):
+    repo = make_repository(tmp_path, "governed")
+    _write_allocator(repo, "#!/usr/bin/env bash\necho \"Successfully allocated ticket-042 for '$*'\"\n")
+    plan = build_plan(repo, "baseline", allow_dirty=True)
+    assert plan["blocked"] == 1
+
+    result = apply_plan(plan, "baseline", emit_ticket=True)["repositories"][0]
+
+    assert result["status"] == "ticket-emitted"
+    assert result["ticket"] == "ticket-042"
+    assert not (repo / ".governance").exists()
+    assert not (repo / "AGENTS.md").exists()
+
+
+def test_fleet_records_allocator_refusal_instead_of_guessing(tmp_path):
+    repo = make_repository(tmp_path, "governed-refusal")
+    _write_allocator(
+        repo,
+        "#!/usr/bin/env bash\necho 'GOV-WORK-START-001: reuse, assist, hand off or serialize' >&2\nexit 1\n",
+    )
+    plan = build_plan(repo, "baseline", allow_dirty=True)
+
+    result = apply_plan(plan, "baseline", emit_ticket=True)["repositories"][0]
+
+    assert result["status"] == "skipped"
+    assert result["ticket"] is None
+    assert any("remediation ticket refused" in blocker for blocker in result["blockers"])
+    assert not (repo / ".governance").exists()
+
+
+def test_fleet_without_emit_ticket_keeps_the_governed_blocker(tmp_path):
+    repo = make_repository(tmp_path, "governed-strict")
+    _write_allocator(repo, "#!/usr/bin/env bash\necho 'Successfully allocated ticket-777'\n")
+    plan = build_plan(repo, "baseline", allow_dirty=True)
+
+    result = apply_plan(plan, "baseline")["repositories"][0]
+
+    assert result["status"] == "skipped"
+    assert "ticket" not in result or result["ticket"] is None
+    assert any("requires ticket allocation" in blocker for blocker in result["blockers"])
+
+
+
     repo = make_repository(tmp_path, "visible")
     apply_plan(build_plan(repo, "baseline"), "baseline")
     plan = build_plan(repo, "baseline", allow_dirty=True)

@@ -1,0 +1,18 @@
+{
+  "schema": "wellmanifest.logs/adopter-error-catalog/v1",
+  "namespace": "WELLMAN",
+  "contractSha256": "72e16ac823359879e01722e1e3e7017f50524c8cdf54e8eaec9d8802bc804e36",
+  "errorsDirectory": "runbooks",
+  "diagnosticCodes": [
+    "WELLMAN-ATTEST-001",
+    "WELLMAN-ATTEST-002",
+    "WELLMAN-ATTEST-003",
+    "WELLMAN-ATTEST-004",
+    "WELLMAN-EVIDENCE-001",
+    "WELLMAN-EVIDENCE-002",
+    "WELLMAN-EVIDENCE-003",
+    "WELLMAN-EVIDENCE-004",
+    "WELLMAN-EVIDENCE-005",
+    "WELLMAN-EVIDENCE-006"
+  ]
+}

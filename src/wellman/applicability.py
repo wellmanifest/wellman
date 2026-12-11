@@ -49,6 +49,7 @@ CAPABILITIES = {
     'llm-account-tool':'runtime:llm-account-profiles',
     'gui':'ui:graphical-interface',
     'brand':'ui:brand-tokens',
+    'menu':'ui:navigation-menu',
     'dependency-updates':'lifecycle:dependency-updates',
     'sorust':'language:python-rust-so',
     'scope':'contract:scope-binding',

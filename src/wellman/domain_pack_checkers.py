@@ -605,3 +605,51 @@ def check_brand_pack(root: Path) -> List[Finding]:
                     f"Adjust foreground/background colors to achieve at least {min_ratio:.1f}:1 contrast.",
                 ))
     return findings
+
+
+_MENU_ICONS_DIR = Path(__file__).resolve().parent / "_bundled" / "menu_icons"
+
+
+def check_menu_pack(root: Path) -> List[Finding]:
+    """Validate the wellmanifest.menu/v1 declarative menu and SVG icon registry."""
+    candidates = _existing_files(root, (".governance/menu.json", "menu.json"))
+    for path in sorted(root.rglob("*.menu.json")):
+        if path not in candidates:
+            candidates.append(path)
+    if not candidates:
+        return [_err(
+            "GOV-MENU-MISSING",
+            "Repository requires wellmanifest/menu but no menu declaration (.governance/menu.json or *.menu.json) was found.",
+            ".governance/menu.json",
+            "Add a wellmanifest.menu/v1 menu document (see wellmanifest/menu).",
+        )]
+    try:
+        from wellman._bundled.menu_check import check_config
+    except Exception as exc:
+        return [_err(
+            "GOV-MENU-INVALID",
+            f"menu checker is unavailable: {exc}",
+            ".governance/menu.json",
+            "Reinstall the wellman runtime.",
+        )]
+    findings: List[Finding] = []
+    for path in candidates:
+        rel = _rel(root, path)
+        try:
+            doc = _unique_json_load(path)
+        except Exception as exc:
+            findings.append(_err(
+                "GOV-MENU-INVALID",
+                f"{rel} contains invalid JSON: {exc}",
+                rel,
+                f"Fix JSON syntax in {rel}.",
+            ))
+            continue
+        for raw in check_config(doc, _MENU_ICONS_DIR):
+            findings.append(_err(
+                f"GOV-{raw['code']}",
+                f"{rel}: {raw['message']}",
+                rel,
+                f"Fix {raw.get('path', rel)} (see wellmanifest/menu).",
+            ))
+    return findings

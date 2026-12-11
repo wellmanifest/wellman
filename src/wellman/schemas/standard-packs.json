@@ -737,6 +737,20 @@
       ]
     },
     {
+      "id": "wellmanifest/menu",
+      "owns": [
+        "SVG menu contract",
+        "declarative menu configuration",
+        "menu persistence rules"
+      ],
+      "excludes": [
+        "execution authority",
+        "application routes",
+        "product identity",
+        "verified runtime conformance"
+      ]
+    },
+    {
       "id": "wellmanifest/dependency-updates",
       "owns": [
         "dependency update plans",

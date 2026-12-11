@@ -1,0 +1,69 @@
+{
+  "schema": "wellmanifest.authority-lifecycle/profile/v1",
+  "id": "wellman-repository-delivery",
+  "version": "0.1.0",
+  "principal": {
+    "uri": "authority://principal/wellman-ticket-writer",
+    "kind": "logical writer role bound to one ticket lease",
+    "binding": "The NEW_PROJECT_WRITER_ACTOR/SESSION holding the current .subactor/leases/ticket-NNN-*.json lease. This URI is not an authentication credential."
+  },
+  "fencingToken": 1,
+  "assurance": {
+    "declaration": "self-description of the authority wellman's own delivery relies on; not an issued grant or execution receipt",
+    "runtime_enforcement": "partial: new-project change leases, the pre-commit hook, the governance workflow and the publish evidence gate enforce it; nothing else does",
+    "s5_claimed": false,
+    "source_pin": {
+      "repository": "https://github.com/wellmanifest/wellman",
+      "commit": "e9e73247cf4e7137142b0117faec712c632037af",
+      "version": "0.24.0",
+      "checker": "src/wellman/catalog_pack_checkers.py",
+      "checker_sha256": "e208f5615dc51d89bd7d2d38684a9d873d149c53edc63e202255337675563b83",
+      "scope": "implemented static checks; not a complete profile JSON Schema or runtime certification"
+    }
+  },
+  "standing_authority": {
+    "source": ".governance/manifest.json workstreams plus the ticket's project/ticket-NNN/intent.json allowedPaths",
+    "scope": [
+      "paths owned by the ticket's workstream",
+      "the ticket's allowedPaths",
+      "one branch ticket/NNN-* per ticket"
+    ],
+    "routine_decisions": "A lease holder may commit and push inside its ticket scope; the governance gate rejects anything else.",
+    "merge": "Only the Validator App or the repository owner merges; a writer never merges its own pull request.",
+    "publication": "A v* tag publishes to PyPI only after .github/workflows/publish.yml verifies a wellman.check-attestation/v1 for the exact tagged head (WELLMAN-EVIDENCE-001..006 block).",
+    "irreversible_or_expanded_scope": "Widening workstream ownership needs its own governance ticket (GOV-WORKSTREAM-003); force-publish and branch deletion are owner actions."
+  },
+  "lease_profile": {
+    "source": ".governance/idle_takeover.py and the new-project change-lease contract (wellmanifest.change-lease/v1)",
+    "resource_identity": "ticket id and branch",
+    "owner": "writer actor and session recorded in the lease",
+    "fencing_token": "positive per-ticket token; commits and pushes must present the current leaseRevision and fencingToken",
+    "expiry": "maxActiveMinutes from the ticket intent; renewal through idle_takeover.py renew-owner",
+    "storage": "ignored .subactor/leases/ in the primary checkout, so a fresh clone has no lease records; this profile is the committed declaration"
+  },
+  "evidence_boundary": {
+    "promotion_bindings": [
+      "ticket",
+      "headSha",
+      "treeSha",
+      "workstream",
+      "allowedPaths"
+    ],
+    "release_evidence": "wellman.check-attestation/v1 (src/wellman/check_attestation.py)",
+    "limitations": [
+      "Attestations are unsigned and produced by the checked party; signing, nonce and independence belong to the Validator (wellmanifest/validation-attestation sections 3 and 5).",
+      "Lease files are local state; anyone with the same OS account can edit them.",
+      "Parsing this declaration grants no authority."
+    ]
+  },
+  "implementation": [
+    ".governance/idle_takeover.py",
+    ".governance/governance_check.py",
+    "src/wellman/check_attestation.py",
+    ".github/workflows/publish.yml"
+  ],
+  "verification": [
+    "tests/test_check_attestation.py",
+    "./project/governance-check.sh"
+  ]
+}

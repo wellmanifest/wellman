@@ -144,7 +144,8 @@
           "events/**",
           "error/**",
           "models/**",
-          "proto/**"
+          "proto/**",
+          "errors/**"
         ]
       },
       "interfaces": {

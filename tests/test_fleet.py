@@ -118,7 +118,9 @@ def _write_allocator(repo, body):
     script.chmod(0o755)
 
 
-def test_fleet_emits_remediation_ticket_in_governed_checkout(tmp_path):
+def test_fleet_emits_remediation_ticket_in_governed_checkout(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEW_PROJECT_WRITER_ACTOR", "agent:test")
+    monkeypatch.setenv("NEW_PROJECT_WRITER_SESSION", "session-test")
     repo = make_repository(tmp_path, "governed")
     _write_allocator(repo, "#!/usr/bin/env bash\necho \"Successfully allocated ticket-042 for '$*'\"\n")
     plan = build_plan(repo, "baseline", allow_dirty=True)
@@ -132,7 +134,9 @@ def test_fleet_emits_remediation_ticket_in_governed_checkout(tmp_path):
     assert not (repo / "AGENTS.md").exists()
 
 
-def test_fleet_records_allocator_refusal_instead_of_guessing(tmp_path):
+def test_fleet_records_allocator_refusal_instead_of_guessing(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEW_PROJECT_WRITER_ACTOR", "agent:test")
+    monkeypatch.setenv("NEW_PROJECT_WRITER_SESSION", "session-test")
     repo = make_repository(tmp_path, "governed-refusal")
     _write_allocator(
         repo,
@@ -148,7 +152,9 @@ def test_fleet_records_allocator_refusal_instead_of_guessing(tmp_path):
     assert not (repo / ".governance").exists()
 
 
-def test_fleet_ignores_ticket_ids_printed_by_a_refusal(tmp_path):
+def test_fleet_ignores_ticket_ids_printed_by_a_refusal(tmp_path, monkeypatch):
+    monkeypatch.setenv("NEW_PROJECT_WRITER_ACTOR", "agent:test")
+    monkeypatch.setenv("NEW_PROJECT_WRITER_SESSION", "session-test")
     """A refused allocation prints other tickets on its board line; that is not an allocation."""
     repo = make_repository(tmp_path, "governed-board")
     _write_allocator(
@@ -165,6 +171,23 @@ def test_fleet_ignores_ticket_ids_printed_by_a_refusal(tmp_path):
     assert result["status"] == "skipped"
     assert result["ticket"] is None
     assert any("remediation ticket refused" in blocker for blocker in result["blockers"])
+
+
+def test_fleet_refuses_to_emit_a_ticket_it_cannot_work(tmp_path, monkeypatch):
+    """Measured defect: without an identity the allocator records its own default and the ticket
+    lands on a lease the emitter cannot commit to (147 of 171 emissions)."""
+    monkeypatch.delenv("NEW_PROJECT_WRITER_ACTOR", raising=False)
+    monkeypatch.delenv("NEW_PROJECT_WRITER_SESSION", raising=False)
+    repo = make_repository(tmp_path, "governed-identity")
+    _write_allocator(repo, "#!/usr/bin/env bash\necho 'Successfully allocated ticket-4242'\n")
+    plan = build_plan(repo, "baseline", allow_dirty=True)
+
+    result = apply_plan(plan, "baseline", emit_ticket=True)["repositories"][0]
+
+    assert result["status"] == "skipped"
+    assert result["ticket"] is None
+    assert any("explicit identity" in blocker for blocker in result["blockers"])
+    assert not (repo / ".governance").exists()
 
 
 def test_fleet_without_emit_ticket_keeps_the_governed_blocker(tmp_path):

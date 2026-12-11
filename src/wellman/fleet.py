@@ -243,8 +243,17 @@ def _emit_remediation_ticket(path: Path, repository: str) -> tuple[Optional[str]
     base = ["bash", str(allocator), "-t", title, "-w", "governance", "--path", ".governance/**"]
     actor = os.environ.get("NEW_PROJECT_WRITER_ACTOR", "")
     session = os.environ.get("NEW_PROJECT_WRITER_SESSION", "")
-    identity = ["--writer-actor", actor, "--writer-session", session] if actor and session else []
-    attempts = [base + identity, base] if identity else [base]
+    if not (actor and session):
+        # Without an explicit identity the allocator records whatever default it carries, and the
+        # ticket lands on a lease the emitter cannot commit to: measured on 147 of 171 emissions,
+        # all owned by an unrelated agent identity. Refusing is cheaper than leaving dead tickets.
+        return None, (
+            "remediation ticket needs an explicit identity: export NEW_PROJECT_WRITER_ACTOR and "
+            "NEW_PROJECT_WRITER_SESSION so the ticket belongs to whoever will work it"
+        )
+    identity = ["--writer-actor", actor, "--writer-session", session]
+    # One attempt only: retrying without the identity would allocate exactly the ticket we refuse.
+    attempts = [base + identity]
     text = ""
     for command in attempts:
         try:

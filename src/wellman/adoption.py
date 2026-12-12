@@ -328,6 +328,15 @@ def _route_declared_manifests(root: Path, selected: set[str]) -> dict[str, list[
         except (OSError, ValueError):
             pass
 
+    php_manifest = root / 'sorust-artifacts.json'
+    if _is_safe_regular(root, php_manifest):
+        try:
+            php_doc = json.loads(php_manifest.read_text(encoding='utf-8'))
+            if isinstance(php_doc, dict) and php_doc.get('schema') == 'sorust.php-component/v1':
+                route('wellmanifest/sorust', 'sorust-artifacts.json declares a PHP/Plesk native component')
+        except (OSError, ValueError):
+            pass
+
     goal_file = root / 'goal.yaml'
     if _is_safe_regular(root, goal_file):
         try:

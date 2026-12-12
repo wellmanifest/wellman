@@ -744,6 +744,26 @@ def test_recommend_ignores_redup_evidence_below_reuse_thresholds(tmp_path, group
     assert 'wellmanifest/reuse' not in rec_ids
 
 
+def test_manifest_router_routes_php_sorust_component(tmp_path):
+    from wellman.adoption import recommend
+
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    (tmp_path / 'sorust-artifacts.json').write_text(json.dumps({
+        'schema': 'sorust.php-component/v1',
+        'abi_version': 1,
+        'package': 'demo_php',
+        'platform': 'linux_x86_64',
+        'rustc': '1.97.1',
+        'source_sha256': 'a' * 64,
+        'php': {'mode': 'ffi', 'min_version': '8.1', 'max_version': '8.4'},
+        'headers': [{'path': '_native/demo.h', 'sha256': 'b' * 64}],
+        'artifacts': [{'kind': 'php-ffi-cdylib', 'path': '_native/libdemo.so', 'sha256': 'c' * 64}],
+    }), encoding='utf-8')
+    rec = recommend(tmp_path)
+    rec_ids = {item['id'] for item in rec['recommendations']}
+    assert 'wellmanifest/sorust' in rec_ids
+
+
 def test_manifest_router_routes_declared_contracts_without_triggering_on_empty_markers(tmp_path):
     from wellman.adoption import recommend
 

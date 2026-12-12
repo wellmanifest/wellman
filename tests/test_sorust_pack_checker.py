@@ -76,6 +76,80 @@ def test_sorust_checker_rejects_missing_cdylib_and_lock(tmp_path: Path) -> None:
     assert "SORUST-RUST-001" in codes
 
 
+def _php_manifest(tmp_path: Path, mode: str = "ffi", **overrides):
+    native = tmp_path / "_native"
+    native.mkdir()
+    header = native / "demo.h"
+    header.write_bytes(b"int demo(void);\n")
+    artifact_path = "_native/libdemo.so" if mode != "worker" else "_bin/demo-worker"
+    artifact = tmp_path / artifact_path
+    artifact.parent.mkdir(parents=True, exist_ok=True)
+    artifact.write_bytes(b"native")
+    php = {"mode": mode, "min_version": "8.1", "max_version": "8.4"}
+    headers = []
+    kind = "php-ffi-cdylib"
+    if mode == "ffi":
+        headers = [{"path": "_native/demo.h", "sha256": hashlib.sha256(header.read_bytes()).hexdigest()}]
+    elif mode == "extension":
+        kind = "php-extension"
+        php.update(api="20240924", zts=False)
+    else:
+        kind = "php-worker"
+    manifest = {
+        "schema": "sorust.php-component/v1",
+        "abi_version": 1,
+        "package": "demo_php",
+        "platform": "linux_x86_64",
+        "rustc": "1.97.1",
+        "source_sha256": "a" * 64,
+        "php": php,
+        "headers": headers,
+        "artifacts": [
+            {"kind": kind, "path": artifact_path, "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest()}
+        ],
+    }
+    manifest.update(overrides)
+    (tmp_path / "sorust-artifacts.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return manifest
+
+
+def test_sorust_checker_accepts_php_ffi_extension_and_worker(tmp_path: Path) -> None:
+    for mode in ("ffi", "extension", "worker"):
+        case = tmp_path / mode
+        case.mkdir()
+        _php_manifest(case, mode)
+        assert ConformanceRunner(case).check_sorust(require_present=True) == [], mode
+
+
+def test_sorust_checker_rejects_invalid_php_component(tmp_path: Path) -> None:
+    def codes() -> set[str]:
+        return {f.code for f in ConformanceRunner(tmp_path).check_sorust(require_present=True)}
+
+    _php_manifest(tmp_path, "ffi")
+    assert codes() == set()
+    (tmp_path / "_native" / "libdemo.so").write_bytes(b"tampered")
+    assert "SORUST-MANIFEST-001" in codes()
+
+    for mode, overrides in (
+        ("ffi", {"headers": []}),
+        ("extension", {}),
+        ("worker", {"headers": [{"path": "_native/demo.h", "sha256": "b" * 64}]}),
+    ):
+        case = tmp_path / ("bad-" + mode)
+        case.mkdir()
+        manifest = _php_manifest(case, mode, **overrides)
+        if mode == "extension":
+            manifest["php"].pop("api")
+            manifest["php"].pop("zts")
+            (case / "sorust-artifacts.json").write_text(json.dumps(manifest), encoding="utf-8")
+        if mode == "worker":
+            manifest["artifacts"][0]["path"] = "_native/worker"
+            (case / "sorust-artifacts.json").write_text(json.dumps(manifest), encoding="utf-8")
+        assert "SORUST-MANIFEST-001" in {
+            f.code for f in ConformanceRunner(case).check_sorust(require_present=True)
+        }, mode
+
+
 def test_scope_webpage_usermanual_checkers(tmp_path: Path) -> None:
     runner = ConformanceRunner(tmp_path)
     assert [f.code for f in runner.check_scope(require_present=True)] == ["GOV-SCOPE-MISSING"]

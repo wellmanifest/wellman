@@ -21,7 +21,15 @@ _SORUST_SCHEMAS = frozenset({
     "sorust.artifacts/v1",
     "sorust.artifacts/v2",
     "sorust.rust-component/v1",
+    "sorust.php-component/v1",
 })
+_PHP_MODES = {
+    "ffi": ("php-ffi-cdylib", "_native/", {".so", ".dylib", ".dll"}),
+    "extension": ("php-extension", "_native/", {".so", ".dylib", ".dll"}),
+    "worker": ("php-worker", "_bin/", set()),
+}
+_PHP_VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+$")
+_PACKAGE_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*$")
 
 
 def _err(code: str, message: str, path: str, remediation: str) -> Finding:
@@ -54,6 +62,66 @@ def _load_pyproject(root: Path) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
+def _php_findings(doc: Dict[str, Any], rel: str) -> List[Finding]:
+    def err(message: str, remediation: str) -> Finding:
+        return _err("SORUST-MANIFEST-001", message, rel, remediation)
+
+    fields = {"schema", "abi_version", "package", "platform", "rustc", "source_sha256", "php", "headers", "artifacts"}
+    if set(doc) != fields:
+        return [err("PHP component manifest fields are not closed.", "Use the sorust.php-component/v1 schema.")]
+    if doc.get("abi_version") != 1 or type(doc.get("abi_version")) is bool:
+        return [err("PHP component ABI must be integer 1.", "Set abi_version = 1.")]
+    package = doc.get("package")
+    if not isinstance(package, str) or not _PACKAGE_RE.fullmatch(package):
+        return [err("Invalid PHP component package name.", "Use a dotted identifier.")]
+    for key in ("platform", "rustc"):
+        if not isinstance(doc.get(key), str) or not doc[key].strip():
+            return [err(f"PHP component requires {key}.", f"Set {key}.")]
+    if not isinstance(doc.get("source_sha256"), str) or not _HEX64_RE.fullmatch(doc["source_sha256"]):
+        return [err("Invalid PHP component source_sha256.", "Use a lowercase 64-hex SHA-256 digest.")]
+    php = doc.get("php")
+    if not isinstance(php, dict) or set(php) - {"mode", "min_version", "max_version", "api", "zts"}:
+        return [err("Invalid PHP component php block.", "Use mode/min_version/max_version and optional api/zts.")]
+    mode = php.get("mode")
+    if mode not in _PHP_MODES:
+        return [err("Invalid PHP component mode.", "Use ffi, extension or worker.")]
+    for key in ("min_version", "max_version"):
+        if not isinstance(php.get(key), str) or not _PHP_VERSION_RE.fullmatch(php[key]):
+            return [err(f"Invalid PHP {key}.", "Use MAJOR.MINOR.")]
+    if tuple(map(int, php["min_version"].split("."))) > tuple(map(int, php["max_version"].split("."))):
+        return [err("PHP min_version is newer than max_version.", "Fix the supported PHP range.")]
+    if mode == "extension" and (
+        not isinstance(php.get("api"), str) or not php["api"].isdigit() or type(php.get("zts")) is not bool
+    ):
+        return [err("PHP extension requires numeric api and boolean zts.", "Add api and zts.")]
+    expected_kind, prefix, suffixes = _PHP_MODES[mode]
+    artifacts = doc.get("artifacts")
+    if not isinstance(artifacts, list) or len(artifacts) != 1 or not isinstance(artifacts[0], dict):
+        return [err("PHP component requires exactly one artifact.", "Declare one artifact.")]
+    artifact = artifacts[0]
+    if set(artifact) != {"kind", "path", "sha256"} or artifact.get("kind") != expected_kind:
+        return [err("PHP artifact kind does not match mode.", "Use the kind assigned to the selected mode.")]
+    path = artifact.get("path")
+    if not isinstance(path, str) or not path.startswith(prefix) or "/" in path[len(prefix):] or ".." in path:
+        return [err("Invalid PHP artifact path.", f"Use a direct child of {prefix}.")]
+    if suffixes and Path(path).suffix not in suffixes:
+        return [err("Invalid PHP artifact suffix.", "Use a native shared-library suffix.")]
+    headers = doc.get("headers")
+    if not isinstance(headers, list):
+        return [err("PHP headers must be a list.", "Use [] for extension/worker or C headers for ffi.")]
+    if mode == "ffi" and not headers:
+        return [err("PHP ffi requires a C header.", "Declare at least one _native/*.h header.")]
+    if mode != "ffi" and headers:
+        return [err("Only PHP ffi accepts headers.", "Remove headers for extension/worker.")]
+    for header in headers:
+        if not isinstance(header, dict) or set(header) != {"path", "sha256"}:
+            return [err("Invalid PHP header entry.", "Use path and sha256.")]
+        hpath = header.get("path")
+        if not isinstance(hpath, str) or not hpath.startswith("_native/") or not hpath.endswith(".h") or "/" in hpath[len("_native/"):]:
+            return [err("Invalid PHP header path.", "Use a direct _native/*.h path.")]
+    return []
+
+
 def _verify_sorust_manifest(root: Path, manifest_path: Path) -> List[Finding]:
     findings: List[Finding] = []
     rel = manifest_path.relative_to(root).as_posix()
@@ -76,10 +144,14 @@ def _verify_sorust_manifest(root: Path, manifest_path: Path) -> List[Finding]:
     if not isinstance(doc, dict) or doc.get("schema") not in _SORUST_SCHEMAS or doc.get("abi_version") != 1:
         return [_err(
             "SORUST-MANIFEST-001",
-            f"'{rel}' must use schema sorust.artifacts/v1|v2 or sorust.rust-component/v1 with abi_version=1.",
+            f"'{rel}' must use schema sorust.artifacts/v1|v2, sorust.rust-component/v1 or sorust.php-component/v1 with abi_version=1.",
             rel,
             "Rebuild artifacts with sorust ABI v1.",
         )]
+    if doc.get("schema") == "sorust.php-component/v1":
+        findings = _php_findings(doc, rel)
+        if findings:
+            return findings
 
     pkg_dir = manifest_path.parent
     entries: List[Dict[str, Any]] = []
@@ -109,14 +181,19 @@ def _verify_sorust_manifest(root: Path, manifest_path: Path) -> List[Finding]:
 def check_sorust_pack(root: Path, *, require_present: bool = False) -> List[Finding]:
     """Run S1 static conformance checks for wellmanifest/sorust."""
     root = root.resolve()
+    php_manifest = root / "sorust-artifacts.json"
+    php_present = php_manifest.exists() or php_manifest.is_symlink()
+    php_findings = _verify_sorust_manifest(root, php_manifest) if php_present else []
     doc = _load_pyproject(root)
     if doc is None:
+        if php_present:
+            return php_findings
         if require_present:
             return [_err(
                 "SORUST-CFG-001",
-                "wellmanifest/sorust requires a valid pyproject.toml with [tool.sorust].",
+                "wellmanifest/sorust requires a valid pyproject.toml with [tool.sorust] or a sorust-artifacts.json PHP component.",
                 "pyproject.toml",
-                "Add [build-system] (sorust.backend) and [tool.sorust] to pyproject.toml.",
+                "Add [build-system] (sorust.backend) and [tool.sorust], or a valid PHP component manifest.",
             )]
         return []
 
@@ -126,6 +203,8 @@ def check_sorust_pack(root: Path, *, require_present: bool = False) -> List[Find
     sorust_cfg = tool.get("sorust")
 
     if sorust_cfg is None and backend not in {"sorust.backend", "sorust.rust_backend"}:
+        if php_present:
+            return php_findings
         if require_present:
             return [_err(
                 "SORUST-CFG-001",
@@ -135,7 +214,7 @@ def check_sorust_pack(root: Path, *, require_present: bool = False) -> List[Find
             )]
         return []
 
-    findings: List[Finding] = []
+    findings: List[Finding] = list(php_findings)
     if backend not in {"sorust.backend", "sorust.rust_backend"}:
         findings.append(_err(
             "SORUST-CFG-001",

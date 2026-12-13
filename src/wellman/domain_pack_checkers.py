@@ -24,6 +24,7 @@ NOHARDCODE_RULE_RE = re.compile(r"^NOHARDCODE-\d{3}$")
 SEMVER_RULE_RE = re.compile(r"^SEMVER-\d{3}$")
 SSOT_ID_RE = re.compile(r"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$")
 
+NOHARDCODE_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 NOHARDCODE_ENGINES: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "llm": {"provider": ("subllm", "ollama", "direct", "none")},
     "vision_yolo": {},
@@ -38,6 +39,7 @@ NOHARDCODE_ENGINES: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "hardware_probe": {},
     "fuzzy_phonetic": {"algorithm": ("double_metaphone", "levenshtein", "embedding_cosine", "hybrid")},
     "adaptive_ranking": {"strategy": ("thompson_sampling", "ucb1", "decaying_feedback")},
+    "registry_dsl": {},
 }
 
 SSOT_KINDS = frozenset({
@@ -94,9 +96,66 @@ def _existing_files(root: Path, patterns: Iterable[str]) -> List[Path]:
     return found
 
 
+def _has_registry_dsl_rules(root: Path) -> bool:
+    for candidate in root.rglob("*.rules.dsl"):
+        parts = candidate.relative_to(root).parts
+        if any(p.startswith(".") or p in {"node_modules", "venv", ".venv", "__pycache__"} for p in parts):
+            continue
+        if candidate.is_file():
+            return True
+    return False
+
+
+def _check_static_fleet_registries(
+    root: Path, rules: Dict[str, Any], waivers: List[Dict[str, Any]]
+) -> List[Finding]:
+    rule_cfg = rules.get("NOHARDCODE-018") if isinstance(rules, dict) else None
+    if isinstance(rule_cfg, dict) and rule_cfg.get("enabled") is False:
+        return []
+    sev_val = rule_cfg.get("severity") if isinstance(rule_cfg, dict) else None
+    severity = "ERROR" if sev_val == "error" else "WARNING"
+    waived_paths = {
+        str(w.get("path")) for w in waivers if isinstance(w, dict) and w.get("rule") == "NOHARDCODE-018"
+    }
+    has_dsl: Optional[bool] = None
+    findings: List[Finding] = []
+    for path in _existing_files(root, ("config/direct-pr-registry.json", "direct-pr-registry.json")):
+        rel = _rel(root, path)
+        if rel in waived_paths:
+            continue
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(doc, dict) or "source_dsl" in doc or "generated_by" in doc:
+            continue
+        repos = doc.get("repositories")
+        if not isinstance(repos, dict):
+            continue
+        slug_count = sum(
+            1 for k, v in repos.items()
+            if isinstance(k, str) and NOHARDCODE_REPO_SLUG_RE.match(k) and isinstance(v, dict)
+        )
+        if slug_count < 10:
+            continue
+        if has_dsl is None:
+            has_dsl = _has_registry_dsl_rules(root)
+        if not has_dsl:
+            findings.append(Finding(
+                code="GOV-NOHARDCODE-018",
+                message=f"{rel} maintains {slug_count} static owner/repo entries without *.rules.dsl backing or DSL provenance.",
+                severity=severity,
+                path=rel,
+                remediation="Compile fleet registries from a declarative *.rules.dsl with SHA-256 fingerprint cache and CI refresh hook per wellmanifest/merge.",
+            ))
+    return findings
+
+
 def validate_nohardcode_policies(root: Path) -> List[Finding]:
     """Validate wellmanifest/nohardcode policy descriptors and schema presence."""
     findings: List[Finding] = []
+    latest_rules: Dict[str, Any] = {}
+    latest_waivers: List[Dict[str, Any]] = []
     candidates = _existing_files(root, (
         "nohardcode-policy.json", ".governance/nohardcode-policy.json", ".governance/nohardcode.json",
     ))
@@ -139,6 +198,8 @@ def validate_nohardcode_policies(root: Path) -> List[Finding]:
                                              rel, f"Use one of: {', '.join(allowed_vals)}."))
 
         rules = doc.get("rules")
+        if isinstance(rules, dict):
+            latest_rules = rules
         if not isinstance(rules, dict) or not rules:
             findings.append(_err("GOV-NOHARDCODE-RULE-INVALID", f"{rel} must define non-empty 'rules'.", rel,
                                  "Configure NOHARDCODE-NNN rules with boolean 'enabled' and severity."))
@@ -153,6 +214,8 @@ def validate_nohardcode_policies(root: Path) -> List[Finding]:
                                          rel, "Use NOHARDCODE-001..999 with enabled: true/false and severity: error|warning|info."))
 
         waivers = doc.get("waivers")
+        if isinstance(waivers, list):
+            latest_waivers.extend(w for w in waivers if isinstance(w, dict))
         if waivers is not None:
             if not isinstance(waivers, list):
                 findings.append(_err("GOV-NOHARDCODE-WAIVER-INVALID", f"{rel} 'waivers' must be an array.", rel,
@@ -166,6 +229,7 @@ def validate_nohardcode_policies(root: Path) -> List[Finding]:
                         findings.append(_err("GOV-NOHARDCODE-WAIVER-INVALID",
                                              f"{rel} waivers[{idx}] must have concrete relative path (no wildcards/traversal), NOHARDCODE-NNN rule, and non-blank reason.",
                                              rel, "Replace wildcard or traversal waiver paths with exact relative file paths and a non-blank reason."))
+    findings.extend(_check_static_fleet_registries(root, latest_rules, latest_waivers))
     return findings
 
 

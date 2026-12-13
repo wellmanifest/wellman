@@ -318,3 +318,54 @@ def test_brand_pack_validates_tokens_and_wcag_aa_contrast(tmp_path):
     codes = {f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/brand")}
     assert "GOV-BRAND-CONTRAST-FAIL" in codes
     assert "GOV-BRAND-TOKEN-INVALID" in codes
+
+
+def test_nohardcode_registry_dsl_binding_and_static_fleet_check(tmp_path: Path) -> None:
+    policy_path = tmp_path / "nohardcode-policy.json"
+    _write(policy_path, {
+        "schema": "wellmanifest.nohardcode/policy/v1",
+        "version": "0.2.0-dev",
+        "profile": "strict",
+        "engine_bindings": {
+            "registry_dsl": {"enabled": True},
+        },
+        "rules": {
+            "NOHARDCODE-018": {"enabled": True, "severity": "error"},
+        },
+    })
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/nohardcode") == []
+
+    registry_path = tmp_path / "config" / "direct-pr-registry.json"
+    _write(registry_path, {
+        "repositories": {f"org/repo-{i:02d}": {"scheduled_scan": True} for i in range(12)},
+    })
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/nohardcode")
+    assert [f.code for f in findings] == ["GOV-NOHARDCODE-018"]
+    assert findings[0].severity == "ERROR"
+
+    dsl_path = tmp_path / "src" / "policies" / "direct-pr-registry.rules.dsl"
+    dsl_path.parent.mkdir(parents=True, exist_ok=True)
+    dsl_path.write_text("profile default {}\n", encoding="utf-8")
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/nohardcode") == []
+
+    dsl_path.unlink()
+    _write(policy_path, {
+        "schema": "wellmanifest.nohardcode/policy/v1",
+        "version": "0.2.0-dev",
+        "profile": "strict",
+        "engine_bindings": {"registry_dsl": {"enabled": True}},
+        "rules": {"NOHARDCODE-018": {"enabled": False, "severity": "error"}},
+    })
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/nohardcode") == []
+
+    _write(policy_path, {
+        "schema": "wellmanifest.nohardcode/policy/v1",
+        "version": "0.2.0-dev",
+        "profile": "strict",
+        "engine_bindings": {"registry_dsl": {"enabled": True}},
+        "rules": {"NOHARDCODE-018": {"enabled": True, "severity": "error"}},
+        "waivers": [
+            {"path": "config/direct-pr-registry.json", "rule": "NOHARDCODE-018", "reason": "Migrating to DSL"}
+        ],
+    })
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/nohardcode") == []

@@ -888,9 +888,15 @@ def register(root, profiles=(), *, standards=(), dry_run=False,
             lock.unlink()
     # Local OneDev + Validator publication is the default for every repository;
     # only an existing adopter restriction is kept, never replaced.
-    from wellman.local_ci import ensure_default_policy
+    from wellman.local_ci import ensure_default_policy, refresh_direct_pr_registry_cache
     local_ci = ensure_default_policy(root, dry_run=dry_run)
+    registry_refresh = (
+        refresh_direct_pr_registry_cache(root, dry_run=dry_run)
+        if (changed or lock_changed or local_ci['changed'])
+        else {"refreshed": False, "reason": "unchanged"}
+    )
     return {'changed': changed or lock_changed or local_ci['changed'], 'dry_run': dry_run, 'path': str(path),
             'registrationLockChanged': lock_changed,
             'registration': result, 'conformance': 'unverified',
-            'localCiPublication': local_ci}
+            'localCiPublication': local_ci,
+            'registryRefresh': registry_refresh}

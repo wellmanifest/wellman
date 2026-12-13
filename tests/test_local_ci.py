@@ -3,7 +3,7 @@ import json
 import pytest
 
 from wellman.local_ci import (DEFAULT_POLICY, POLICY_PATH, applies_to, ensure_default_policy,
-                              read_policy, validate_policy)
+                              read_policy, refresh_direct_pr_registry_cache, validate_policy)
 from wellman.runner import ConformanceRunner
 
 
@@ -80,3 +80,21 @@ def test_ensure_refuses_symlinked_policy(tmp_path):
     (tmp_path / POLICY_PATH).symlink_to(target)
     with pytest.raises(ValueError):
         ensure_default_policy(tmp_path)
+
+
+def test_refresh_direct_pr_registry_cache_respects_dry_run_and_invokes_script(tmp_path, monkeypatch):
+    assert refresh_direct_pr_registry_cache(tmp_path, dry_run=True) == {"refreshed": False, "dry_run": True}
+
+    script = tmp_path / "refresh-direct-pr-registry.sh"
+    log = tmp_path / "invoked.txt"
+    script.write_text(f"#!/usr/bin/env bash\nprintf '%s\n' \"$*\" > {str(log)!r}\n", encoding="utf-8")
+    script.chmod(0o755)
+    cache_dir = tmp_path / "cache"
+
+    monkeypatch.setenv("VALIDATOR_REFRESH_SCRIPT", str(script))
+    monkeypatch.setenv("VALIDATOR_DIRECT_PR_CACHE_DIR", str(cache_dir))
+
+    res = refresh_direct_pr_registry_cache(tmp_path)
+    assert res == {"refreshed": True, "returncode": 0}
+    assert log.read_text(encoding="utf-8").strip() == f"--repo-root {tmp_path} --cache-dir {cache_dir}"
+    assert "--write" not in log.read_text(encoding="utf-8")

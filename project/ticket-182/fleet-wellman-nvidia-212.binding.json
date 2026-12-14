@@ -1,0 +1,12 @@
+{
+  "schema": "wellmanifest.deployment-target-binding/v1",
+  "bindingRef": "fleet:wellman-nvidia-212",
+  "environment": "production",
+  "targets": [
+    {
+      "nodeRef": "nvidia-212",
+      "runtime": "systemd",
+      "bindingRef": "binding:wellman"
+    }
+  ]
+}

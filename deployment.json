@@ -2,19 +2,19 @@
   "$schema": "https://wellmanifest.dev/schemas/deployment/v1",
   "schema": "wellmanifest.deployment/v1",
   "id": "wellmanifest-wellman",
-  "version": "0.23.4",
+  "version": "0.24.0",
   "description": "Wellmanifest unified standards runtime and governance CLI with Validator-attested auto-update.",
   "environment": "production",
   "source": {
     "ref": "wellman-main",
     "repository": "https://github.com/wellmanifest/wellman",
-    "revision": "542fe2e9e9f718f355ed093932a14860440e65fc",
-    "artifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "revision": "62f79138933848bcb6202bbf1fa7e707e8f90a6d",
+    "artifactDigest": "sha256:9e652244cdd4e7ba4b4e9b780da072ec2e4d440240d472239e539166f46ddb30",
     "entrypoint": "src/wellman/cli.py"
   },
   "target": {
     "bindingRef": "fleet:wellman-nvidia-212",
-    "bindingDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    "bindingDigest": "sha256:23654ff5bd817737e198063bcb73611541c8351034ba37514307b6e6c7c6f114"
   },
   "strategy": {
     "type": "atomic",

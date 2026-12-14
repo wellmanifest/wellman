@@ -1,0 +1,83 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-183",
+  "summary": "Declare PyYAML>=6 runtime dependency for planfile sync check",
+  "workstream": "integration",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-183/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "pyproject.toml",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "62f79138933848bcb6202bbf1fa7e707e8f90a6d",
+    "targetBranch": "main",
+    "outcome": "Declare PyYAML>=6 as a runtime dependency in pyproject.toml and update uv.lock so clean wheel/uv tool installs can run planfile_sync_check and other YAML-consuming checks without missing PyYAML.",
+    "nonGoals": [
+      "Changing check logic, bumping package version, or modifying unrelated dependencies"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 1
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add PyYAML>=6 to [project].dependencies in pyproject.toml and lock it in uv.lock because planfile_sync_check, menu_check, runner, and python_pack_checker already import yaml at runtime.",
+      "components": [
+        {
+          "name": "packaging",
+          "paths": [
+            "pyproject.toml",
+            "uv.lock"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the pyproject.toml and uv.lock changes."
+    },
+    "runtimeDependencies": [
+      "PyYAML"
+    ],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "uv lock --check",
+          "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python3 -m pytest -q tests/test_planfile_sync_check.py tests/test_python_pack_checker.py"
+        ],
+        "evidence": "uv.lock stays consistent with pyproject.toml and YAML-dependent tests pass."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh --base main"
+        ],
+        "evidence": "Governance gate passes with 0 errors."
+      }
+    ]
+  }
+}

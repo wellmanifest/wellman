@@ -586,3 +586,57 @@ def test_python_dist_002_recognizes_module_level_compound_definitions(tmp_path: 
         "def outer():\n    def main():\n        return '--version'\n",
     )
     assert len(nested_func) == 1 and nested_func[0].severity == "ERROR" and "target 'main' is not defined" in nested_func[0].message
+
+
+def test_wheel_compiled_extension_satisfies_source_module_parity(tmp_path: Path) -> None:
+    case_dir = tmp_path / "compiled_ext_ok"
+    pkg_dir = case_dir / "src" / "demo_pkg"
+    pkg_dir.mkdir(parents=True)
+    (case_dir / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+    (case_dir / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.2.3"\n\n'
+        '[tool.setuptools.packages.find]\nwhere = ["src"]\n',
+        encoding="utf-8",
+    )
+    (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+    (pkg_dir / "__init__.py").write_bytes(b"__version__ = '1.2.3'\n")
+    (pkg_dir / "_compiled.py").write_bytes(b"def fast():\n    return 1\n")
+    _make_wheel(
+        case_dir / "dist" / "demo_pkg-1.2.3-cp313-cp313-linux_x86_64.whl",
+        pkg_name="demo_pkg",
+        version="1.2.3",
+        files={
+            "demo_pkg/__init__.py": b"__version__ = '1.2.3'\n",
+            "demo_pkg/_compiled.cpython-313-x86_64-linux-gnu.so": b"\x7fELF",
+        },
+    )
+    assert check_python_pack(case_dir) == []
+
+
+def test_wheel_missing_both_py_and_compiled_extension_fails_closed(tmp_path: Path) -> None:
+    case_dir = tmp_path / "compiled_ext_missing"
+    pkg_dir = case_dir / "src" / "demo_pkg"
+    pkg_dir.mkdir(parents=True)
+    (case_dir / "VERSION").write_text("1.2.3\n", encoding="utf-8")
+    (case_dir / "pyproject.toml").write_text(
+        '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n\n'
+        '[project]\nname = "demo-pkg"\nversion = "1.2.3"\n\n'
+        '[tool.setuptools.packages.find]\nwhere = ["src"]\n',
+        encoding="utf-8",
+    )
+    (case_dir / "goal.yaml").write_text(_VALID_GOAL_YAML, encoding="utf-8")
+    (pkg_dir / "__init__.py").write_bytes(b"__version__ = '1.2.3'\n")
+    (pkg_dir / "_compiled.py").write_bytes(b"def fast():\n    return 1\n")
+    _make_wheel(
+        case_dir / "dist" / "demo_pkg-1.2.3-cp313-cp313-linux_x86_64.whl",
+        pkg_name="demo_pkg",
+        version="1.2.3",
+        files={
+            "demo_pkg/__init__.py": b"__version__ = '1.2.3'\n",
+            "demo_pkg/_other.cpython-313-x86_64-linux-gnu.so": b"\x7fELF",
+        },
+    )
+    findings = [f for f in check_python_pack(case_dir) if f.code == "PYTHON-DIST-003"]
+    assert len(findings) == 1
+    assert "_compiled.py" in findings[0].message

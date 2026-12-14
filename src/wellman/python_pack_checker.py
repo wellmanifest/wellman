@@ -940,6 +940,7 @@ def _check_dist_wheels(
                 )]
             total_uncompressed = 0
             wheel_py_files: Dict[str, bytes] = {}
+            wheel_compiled_stems: Set[str] = set()
             for info in infos:
                 norm_name = info.filename.replace("\\", "/")
                 parts = [p for p in norm_name.split("/") if p]
@@ -958,8 +959,13 @@ def _check_dist_wheels(
                         path=rel_newest,
                         remediation="Rebuild clean wheel within size bounds.",
                     )]
-                if norm_name.endswith(".py") and not parts[0].endswith((".dist-info", ".data")):
-                    wheel_py_files["/".join(parts)] = zf.read(info.filename)
+                if parts and not parts[0].endswith((".dist-info", ".data")):
+                    if norm_name.endswith(".py"):
+                        wheel_py_files["/".join(parts)] = zf.read(info.filename)
+                    elif norm_name.endswith((".so", ".pyd")):
+                        # Cython/sorust compiles `pkg/mod.py` into `pkg/mod.<abi>.so|.pyd` inside the wheel.
+                        stem_name = parts[-1].split(".", 1)[0]
+                        wheel_compiled_stems.add("/".join([*parts[:-1], stem_name]))
 
             wheel_ver = _extract_wheel_version(newest_wheel.name, zf)
     except (zipfile.BadZipFile, OSError, ValueError) as exc:
@@ -997,14 +1003,15 @@ def _check_dist_wheels(
                 ))
                 continue
             wheel_key = f"{pkg_name}/{rel_inside_pkg.as_posix()}"
-            if wheel_key not in wheel_py_files:
+            module_stem = wheel_key[:-3] if wheel_key.endswith(".py") else wheel_key
+            if wheel_key not in wheel_py_files and module_stem not in wheel_compiled_stems:
                 findings.append(Finding(
                     code="PYTHON-DIST-003",
                     message=f"build_file_missing: source module '{rel_src}' is absent from '{rel_newest}'.",
                     path=rel_src,
                     remediation="Rebuild wheel (`python -m build --wheel`) so all source modules are packaged.",
                 ))
-            elif wheel_py_files[wheel_key] != src_bytes:
+            elif wheel_key in wheel_py_files and wheel_py_files[wheel_key] != src_bytes:
                 findings.append(Finding(
                     code="PYTHON-DIST-001",
                     message=f"build_content_differs: '{rel_src}' differs byte-for-byte from packaged '{wheel_key}' in '{rel_newest}'.",

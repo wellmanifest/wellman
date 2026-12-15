@@ -1,0 +1,134 @@
+{
+  "authority": "catalog_only_no_execution_grant",
+  "entries": [
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-ATTEST-001",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-ATTEST-001"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-ATTEST-002",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-ATTEST-002"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-ATTEST-003",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-ATTEST-003"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-ATTEST-004",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-ATTEST-004"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-EVIDENCE-001",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-EVIDENCE-001"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-EVIDENCE-002",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-EVIDENCE-002"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-EVIDENCE-003",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-EVIDENCE-003"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-EVIDENCE-004",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-EVIDENCE-004"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-EVIDENCE-005",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-EVIDENCE-005"
+    },
+    {
+      "content_sha256": "sha256:877e952064977f148a18ce241f6c9a864d49eb442df2db05f3fd19fd8f725933",
+      "effects": [
+        "read"
+      ],
+      "id": "WELLMAN-EVIDENCE-006",
+      "scheme": "artifact",
+      "source_id": "WELLMAN_ERROR_CATALOG",
+      "source_kind": "artifact",
+      "source_path": "errors/catalog.v1.json",
+      "uri": "artifact://WELLMAN-EVIDENCE-006"
+    }
+  ],
+  "entry_count": 10,
+  "generated_by": "wellmanifest-registry/0.1.0",
+  "grants_execution_authority": false,
+  "projection_id": "WELLMAN_ERRORS_V1",
+  "schema": "wellmanifest.registry/projection/v1",
+  "source_dsl": "src/registry/wellman-errors-catalog.registry.policy",
+  "spec_sha256": "sha256:b30a7bfcd8255406224ad8f8f35daeeba83aacde0c07fc1258391aca46b4a6a4",
+  "target_schema": "wellmanifest.registry/errors/v1",
+  "ttl": null
+}

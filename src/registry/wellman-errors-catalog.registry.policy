@@ -1,0 +1,31 @@
+DOCUMENT WELLMANIFEST_WELLMAN_ERRORS_CATALOG
+VERSION 1
+LANGUAGE EN
+MODE STRICT
+PURPOSE "Declarative Policy DSL v1.1 registry rules for wellmanifest/wellman errors/catalog.v1.json"
+POLICY "wellmanifest.registry/policy/v1"
+
+SOURCE WELLMAN_ERROR_CATALOG
+  KIND = "artifact"
+  ADAPTER = "json-entries@v1"
+  COLLECTION_KEY = "diagnosticCodes"
+  ROOTS = ["errors/catalog.v1.json"]
+  SYMLINKS = "forbid"
+  PIN_MODE = "content-sha256"
+END
+
+PROJECTION WELLMAN_ERRORS_V1
+  SCHEMA = "wellmanifest.registry/errors/v1"
+  FORMAT = "repo-json@1"
+  OUTPUT = "src/registry/generated/wellman-errors-catalog.projection.json"
+  ALSO_EMIT = ["toon@1"]
+  SORT_BY = ["id"]
+END
+
+RULE REG-SEC-001 TYPE FORBIDDEN
+WHEN ENTRY.HAS_SECRET_LITERAL = TRUE OR ENTRY.IS_SYMLINK = TRUE
+FORBID INCLUDE
+
+RULE REG-ERR-001 TYPE REQUIRED
+WHEN ENTRY.ID != ""
+DO INCLUDE TARGET = WELLMAN_ERRORS_V1

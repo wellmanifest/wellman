@@ -1,0 +1,12 @@
+# wellmanifest.registry/toon@1 projection=WELLMAN_ERRORS_V1 schema=wellmanifest.registry/errors/v1
+entries[10]{id,uri,source_kind,effects}:
+  WELLMAN-ATTEST-001,artifact://WELLMAN-ATTEST-001,artifact,read
+  WELLMAN-ATTEST-002,artifact://WELLMAN-ATTEST-002,artifact,read
+  WELLMAN-ATTEST-003,artifact://WELLMAN-ATTEST-003,artifact,read
+  WELLMAN-ATTEST-004,artifact://WELLMAN-ATTEST-004,artifact,read
+  WELLMAN-EVIDENCE-001,artifact://WELLMAN-EVIDENCE-001,artifact,read
+  WELLMAN-EVIDENCE-002,artifact://WELLMAN-EVIDENCE-002,artifact,read
+  WELLMAN-EVIDENCE-003,artifact://WELLMAN-EVIDENCE-003,artifact,read
+  WELLMAN-EVIDENCE-004,artifact://WELLMAN-EVIDENCE-004,artifact,read
+  WELLMAN-EVIDENCE-005,artifact://WELLMAN-EVIDENCE-005,artifact,read
+  WELLMAN-EVIDENCE-006,artifact://WELLMAN-EVIDENCE-006,artifact,read

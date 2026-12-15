@@ -1,0 +1,23 @@
+{
+  "artifactSha256": "sha256:fb339d2a65258cbb969fb2828a5f2c9067f853cb952994b8d18667320a8fe85c",
+  "entryCount": 10,
+  "extraArtifacts": [
+    {
+      "artifactSha256": "sha256:a79aa1bdf2d7ed4a77780614ee268246405970d894207c61a233eebfa1308025",
+      "format": "toon@1",
+      "path": "src/registry/generated/wellman-errors-catalog.toon"
+    }
+  ],
+  "generator": {
+    "name": "wellmanifest-registry",
+    "version": "0.1.0"
+  },
+  "projectionId": "WELLMAN_ERRORS_V1",
+  "schema": "wellmanifest.registry/sidecar/v1",
+  "semanticSha256": "sha256:79c33e0a76c269fefa1a14fe926ddeb458f4e5df0e1d4264007a15f970e25b73",
+  "source": "src/registry/wellman-errors-catalog.registry.policy",
+  "specSha256": "sha256:b30a7bfcd8255406224ad8f8f35daeeba83aacde0c07fc1258391aca46b4a6a4",
+  "target": "src/registry/generated/wellman-errors-catalog.projection.json",
+  "targetFormat": "repo-json@1",
+  "targetSchema": "wellmanifest.registry/errors/v1"
+}

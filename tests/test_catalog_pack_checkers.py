@@ -568,3 +568,56 @@ def test_canonical_poa_does_not_fall_back_to_legacy_aliases(tmp_path, canonical_
     assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")] == ["GOV-POA-INVALID"]
     _write_json(path, {"schema": "poa.process/v1", "id": "old", "steps": [{"id": "a", "action": "read"}]})
     assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")] == ["GOV-POA-INVALID"]
+
+
+@pytest.mark.parametrize("case", [
+    "relative", "absolute", "wrong_branch", "wrong_ticket", "wrong_id",
+    "wrong_head", "foreign_backlink", "wrong_common", "sibling", "symlink",
+    "invalid_fencing", "profile_instead", "malformed", "layout_only",
+])
+def test_linked_checkout_uses_only_bound_primary_lease(tmp_path: Path, case: str) -> None:
+    name = "ticket-123--sample"
+    checkout = tmp_path / ".worktrees" / name
+    checkout.mkdir(parents=True)
+    admin = tmp_path / ".git" / "worktrees" / (name + "1")
+    admin.mkdir(parents=True)
+    ref = "refs/heads/ticket/123-sample"
+    pointer = str(admin) if case == "absolute" else "../../.git/worktrees/" + admin.name
+    (checkout / ".git").write_text("gitdir: " + pointer + "\n")
+    (admin / "HEAD").write_text("ref: " + ("refs/heads/main" if case == "wrong_head" else ref))
+    (admin / "commondir").write_text(".." if case == "wrong_common" else "../..")
+    back = str(checkout / ".git") if case == "absolute" else "../../../.worktrees/" + name + "/.git"
+    (admin / "gitdir").write_text("../.." if case == "foreign_backlink" else back)
+    lease = tmp_path / ".subactor" / "leases" / (name + ".json")
+    payload = {
+        "schema": "wellmanifest.change-lease/v1", "leaseId": "allocation-" + name,
+        "worktreeId": name, "branchRef": ref, "ticketId": "ticket-123",
+        "ownerActor": "agent:demo", "ownerSession": "session", "phase": "claimed",
+        "leaseRevision": 1, "fencingToken": 1, "issuedAt": "2026-03-01T10:00:00Z",
+        "expiresAt": "2026-03-01T12:00:00Z",
+    }
+    _write_json(lease.with_name("ticket-456--other.json"), payload)
+    overrides = {
+        "wrong_branch": {"branchRef": "refs/heads/main"},
+        "wrong_ticket": {"ticketId": "ticket-456"},
+        "wrong_id": {"worktreeId": "ticket-456--other"},
+        "invalid_fencing": {"fencingToken": 0},
+        "profile_instead": {"schema": "wellmanifest.authority-lifecycle/profile/v1"},
+        "layout_only": {"schema": "wellmanifest.worktrees/v5"},
+    }
+    if case == "symlink":
+        lease.symlink_to(lease.with_name("ticket-456--other.json"))
+    elif case == "malformed":
+        lease.write_text("{")
+    elif case != "sibling":
+        _write_json(lease, {**payload, **overrides.get(case, {})})
+    findings = ConformanceRunner(checkout).run_standard("wellmanifest/authority-lifecycle")
+    codes = [item.code for item in findings]
+    if case in {"relative", "absolute"}:
+        assert codes == []
+    elif case in {"wrong_head", "foreign_backlink", "wrong_common", "sibling", "layout_only"}:
+        assert codes == ["GOV-AUTHORITY-LIFECYCLE-MISSING"]
+    elif case == "invalid_fencing":
+        assert codes == ["GOV-AUTHORITY-LIFECYCLE-FENCING"]
+    else:
+        assert codes == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]

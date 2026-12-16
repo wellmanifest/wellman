@@ -182,6 +182,54 @@ def _valid_tz_datetime(value: Any) -> bool:
     return dt.tzinfo is not None
 
 
+def _linked_change_lease(root: Path) -> tuple[Path, Path, str, str] | None:
+    """Read only the lease for a v5 checkout with reciprocal Git metadata.
+
+    Do not run Git in an untrusted tree or enumerate siblings. This is static
+    schema evidence only. Writer authorization still requires the controller.
+    """
+    checkout = root.absolute()
+    match = re.fullmatch(r"ticket-([0-9]{3,})--([a-z0-9][a-z0-9-]*)", checkout.name)
+    if not match or checkout.parent.name != ".worktrees":
+        return None
+    primary = checkout.parent.parent
+    if _has_symlink_component(primary, checkout):
+        return None
+    ticket = "ticket-" + match[1]
+    ref = f"refs/heads/ticket/{match[1]}-{match[2]}"
+
+    def read(path: Path) -> str:
+        if _has_symlink_component(primary, path) or not path.is_file():
+            return ""
+        value, _ = _read_bounded_text(primary, path)
+        return (value or "").strip()
+
+    # Git writes relative paths on newer installations. It may add a
+    # numerical suffix to the administrative directory on a name collision.
+    pointer = read(checkout / ".git")
+    if not pointer.startswith("gitdir: "):
+        return None
+    raw = pointer[len("gitdir: "):]
+    admin_id = Path(raw).name
+    if not re.fullmatch(re.escape(checkout.name) + r"[0-9]*", admin_id):
+        return None
+    admin = primary / ".git" / "worktrees" / admin_id
+    if raw not in {str(admin), "../../.git/worktrees/" + admin_id}:
+        return None
+    if read(admin / "commondir") not in {"../..", str(primary / ".git")}:
+        return None
+    if read(admin / "gitdir") not in {
+        str(checkout / ".git"), "../../../.worktrees/" + checkout.name + "/.git",
+    }:
+        return None
+    if read(admin / "HEAD") != "ref: " + ref:
+        return None
+    path = primary / ".subactor" / "leases" / (checkout.name + ".json")
+    if _has_symlink_component(primary, path) or path.is_file():
+        return primary, path, ticket, ref
+    return None
+
+
 def check_authority_lifecycle(root: Path) -> List[Finding]:
     """Validate wellmanifest/authority-lifecycle leases, grants, and fencing contracts."""
     candidates = _discover_candidates(root, (
@@ -191,12 +239,16 @@ def check_authority_lifecycle(root: Path) -> List[Finding]:
         ".subactor/leases/*.json",
     ))
     lease_dir = root / ".subactor/leases"
+    linked = _linked_change_lease(root)
+    if linked:
+        candidates.append(linked[1])
     skipped = 0
     findings: List[Finding] = []
     for path in candidates:
-        rel = _rel(root, path)
+        source = linked[0] if linked and path == linked[1] else root
+        rel = _rel(source, path)
         doc, load_err = _load_unique_json(
-            root, path, "GOV-AUTHORITY-LIFECYCLE-INVALID",
+            source, path, "GOV-AUTHORITY-LIFECYCLE-INVALID",
             "Provide a bounded, non-symlinked authority-lifecycle or change-lease JSON object.",
         )
         if load_err is not None or doc is None:
@@ -204,8 +256,20 @@ def check_authority_lifecycle(root: Path) -> List[Finding]:
             continue
 
         schema = doc.get("schema")
-        if path.parent == lease_dir and _is_worktree_lease_record(doc):
+        if (path.parent == lease_dir or source != root) and _is_worktree_lease_record(doc):
             skipped += 1
+            continue
+        if linked and path == linked[1] and (
+            schema != "wellmanifest.change-lease/v1"
+            or doc.get("worktreeId") != path.stem
+            or doc.get("ticketId") != linked[2]
+            or doc.get("branchRef") != linked[3]
+        ):
+            findings.append(_err(
+                "GOV-AUTHORITY-LIFECYCLE-INVALID",
+                f"Primary change lease {rel} does not match the linked checkout.",
+                rel, "Verify the registered worktree ID, ticket and current branch.",
+            ))
             continue
 
         if schema == "wellmanifest.change-lease/v1":

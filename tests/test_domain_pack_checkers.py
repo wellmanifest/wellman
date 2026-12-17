@@ -369,3 +369,124 @@ def test_nohardcode_registry_dsl_binding_and_static_fleet_check(tmp_path: Path) 
         ],
     })
     assert ConformanceRunner(tmp_path).run_standard("wellmanifest/nohardcode") == []
+
+
+def test_uribench_pack_checker_positive_and_negative(tmp_path: Path) -> None:
+    missing = ConformanceRunner(tmp_path).run_standard("wellmanifest/uribench")
+    assert [f.code for f in missing] == ["GOV-URIBENCH-MISSING"]
+
+    policy_path = tmp_path / ".governance" / "uribench.json"
+    _write(policy_path, {
+        "schema": "wellmanifest.uribench/policy/v1",
+        "version": "0.1.0",
+        "authority": "observation_only_no_execution_grant",
+        "grants_execution_authority": False,
+        "objective": "quality_first",
+        "fail_closed_halt_classes": ["environment_or_tool_unevaluable"],
+        "service_url": "http://127.0.0.1:18795",
+        "runs_dir": "runs",
+        "lock_path": ".subactor/recovery/uribench-continuous.lock",
+        "continuous": {"enabled": True, "isolated_worktrees": True, "max_tickets_per_cycle": 1},
+    })
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/uribench") == []
+
+    _write(policy_path, {
+        "schema": "wellmanifest.uribench/policy/v1",
+        "version": "0.1.0",
+        "authority": "observation_only_no_execution_grant",
+        "grants_execution_authority": True,
+        "objective": "speed_first",
+        "fail_closed_halt_classes": [],
+        "service_url": "http://0.0.0.0:18795",
+        "lock_path": "/tmp/bad.lock",
+    })
+    codes = {f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/uribench")}
+    assert {
+        "GOV-URIBENCH-002",
+        "GOV-URIBENCH-003",
+        "GOV-URIBENCH-004",
+        "GOV-URIBENCH-005",
+        "GOV-URIBENCH-006",
+    }.issubset(codes)
+
+
+def _uribench_policy(**overrides):
+    return {
+        "schema": "wellmanifest.uribench/policy/v1",
+        "version": "0.1.0",
+        "authority": "observation_only_no_execution_grant",
+        "grants_execution_authority": False,
+        "objective": "quality_first",
+        "fail_closed_halt_classes": ["environment_or_tool_unevaluable"],
+        **overrides,
+    }
+
+
+def test_uribench_policy_discovery_and_routing(tmp_path: Path) -> None:
+    from importlib.resources import files
+
+    from wellman.applicability import CAPABILITIES
+    from wellman.registry import get_standard
+
+    pack = get_standard("uribench")
+    assert pack is not None and pack.id == "wellmanifest/uribench"
+    assert pack.minimum_level == "S1" and pack.execution_model == "local-conformance"
+    assert CAPABILITIES["uribench"] == "quality:continuous-benchmark"
+    catalog = json.loads(files("wellman.schemas").joinpath("standard-packs.json").read_text())
+    routing = next(row for row in catalog["packs"] if row["id"] == pack.id)
+    assert routing["owns"] == pack.owns and routing["excludes"] == pack.excludes
+    _write(tmp_path / "uribench.json", _uribench_policy(grants_execution_authority=True))
+    assert "GOV-URIBENCH-003" in {f.code for f in ConformanceRunner(tmp_path).run_all()}
+    _write(tmp_path / ".governance" / "uribench.json", _uribench_policy())
+    findings = ConformanceRunner(tmp_path).run_standard(pack.id)
+    assert [(f.path, f.code) for f in findings] == [("uribench.json", "GOV-URIBENCH-003")]
+
+
+def test_uribench_invalid_records_are_bounded_and_do_not_leak_input(tmp_path: Path) -> None:
+    path = tmp_path / "uribench.json"
+    runner = ConformanceRunner(tmp_path)
+    for payload in [
+        '{"private_example": 1, "private_example": 2}',
+        "[]",
+        "{" * 10000,
+        json.dumps(_uribench_policy(service_url="http://[private_example")),
+        json.dumps(_uribench_policy(service_url="private_example")),
+        json.dumps(_uribench_policy(service_url="http://127.0.0.1:invalid")),
+        json.dumps(_uribench_policy(service_url="http://private_example@127.0.0.1")),
+        json.dumps(_uribench_policy(runs_dir="runs/../../elsewhere")),
+        json.dumps(_uribench_policy(lock_path="C:\\outside\\example.lock")),
+        json.dumps(_uribench_policy(version=None)),
+        json.dumps(_uribench_policy(continuous={"max_tickets_per_cycle": 1, "isolated_worktrees": True})),
+        json.dumps(_uribench_policy(extra=float("nan"))),
+        json.dumps(_uribench_policy(extra=" " * (2 * 1024 * 1024))),
+    ]:
+        path.write_text(payload, encoding="utf-8")
+        findings = runner.run_standard("wellmanifest/uribench")
+        assert findings and all(f.code.startswith("GOV-URIBENCH-") for f in findings)
+        assert all("private_example" not in f.message and len(f.message) < 280 for f in findings)
+
+
+def test_uribench_source_links_are_not_followed(tmp_path: Path) -> None:
+    outside = tmp_path / "other"
+    _write(outside / "uribench.json", _uribench_policy())
+    root = tmp_path / "consumer"
+    root.mkdir()
+    (root / ".governance").symlink_to(outside, target_is_directory=True)
+    (root / "uribench.json").symlink_to(outside / "uribench.json")
+    findings = ConformanceRunner(root).run_standard("wellmanifest/uribench")
+    assert len(findings) == 2 and all(f.code == "GOV-URIBENCH-INVALID" for f in findings)
+
+
+def test_uribench_bundled_artifacts_are_pinned_to_the_same_standard():
+    import hashlib
+    from importlib.resources import files
+
+    from wellman.domain_pack_checkers import _URIBENCH_SCHEMA
+
+    checker = files("wellman._bundled").joinpath("uribench_check.py").read_bytes()
+    assert hashlib.sha256(checker.replace(b"\r\n", b"\n")).hexdigest() == (
+        "583ac192bd063982ca2936a9ac1cf97d743396ba4f9492b05abfcee71ad37030"
+    )
+    assert hashlib.sha256(_URIBENCH_SCHEMA.encode()).hexdigest() == (
+        "dce5522f7cd5f7a664ce941661f31b13136496827acca3398f0acd19583e171c"
+    )

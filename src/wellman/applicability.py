@@ -55,6 +55,7 @@ CAPABILITIES = {
     'scope':'contract:scope-binding',
     'webpage':'ui:webpage-contract',
     'usermanual':'docs:user-manual',
+    'uribench':'quality:continuous-benchmark',
 }
 RULES = {identifier:{'scope':'repository' if identifier in BASELINE else 'component',
     'applies_when':{'all':[{'feature':'repository:git' if identifier in BASELINE else CAPABILITIES[identifier.split('/')[1]],'is':'present'}],'any':[]},

@@ -807,6 +807,19 @@
         "execution authority",
         "verified runtime conformance"
       ]
+    },
+    {
+      "id": "wellmanifest/uribench",
+      "owns": [
+        "quality-first benchmark policy",
+        "anomaly strategy taxonomy",
+        "read-only benchmark SSOT contract"
+      ],
+      "excludes": [
+        "execution authority",
+        "merge authority",
+        "verified runtime conformance"
+      ]
     }
   ]
 }

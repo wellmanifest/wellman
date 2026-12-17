@@ -720,3 +720,129 @@ def check_menu_pack(root: Path) -> List[Finding]:
                     f"Fix {raw.get('path', rel)} (see wellmanifest/menu).",
                 ))
     return findings
+
+
+# Offline input from wellmanifest/uribench@a92466f85b731f6c00db6c388d1ada3796a6a38d
+# models/uribench-policy.schema.json and standard/uribench_check.py are pinned together.
+_URIBENCH_SCHEMA = r"""{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Wellmanifest UriBench Policy Configuration",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "authority",
+    "grants_execution_authority",
+    "objective",
+    "fail_closed_halt_classes"
+  ],
+  "properties": {
+    "schema": { "const": "wellmanifest.uribench/policy/v1" },
+    "version": { "type": "string", "minLength": 1 },
+    "authority": {
+      "type": "string",
+      "enum": ["observation_only_no_execution_grant", "recommendation_only_not_execution_grant"]
+    },
+    "grants_execution_authority": { "const": false },
+    "objective": { "type": "string", "enum": ["quality_first", "balanced", "low_cost"] },
+    "cost_tiebreaker": { "type": "string" },
+    "speed_policy": { "type": "string" },
+    "fail_closed_halt_classes": {
+      "type": "array",
+      "contains": { "const": "environment_or_tool_unevaluable" }
+    },
+    "service_url": { "type": "string" },
+    "runs_dir": { "type": "string" },
+    "lock_path": { "type": "string" },
+    "continuous": {
+      "type": "object",
+      "required": ["enabled", "isolated_worktrees", "max_tickets_per_cycle"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "isolated_worktrees": { "const": true },
+        "max_tickets_per_cycle": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "max_load_ratio": { "type": "number", "minimum": 0.1 },
+        "catalog": { "type": "string" }
+      }
+    }
+  }
+}
+"""
+
+
+def _uribench_storage_invalid(doc: Dict[str, Any]) -> bool:
+    for key in ("runs_dir", "lock_path"):
+        if key not in doc:
+            continue
+        raw = doc[key]
+        if not isinstance(raw, str) or not raw.strip() or "\0" in raw:
+            return True
+        parts = raw.replace("\\", "/").split("/")
+        if parts[0] in ("", "~") or ":" in parts[0] or ".." in parts:
+            return True
+        if key == "lock_path" and doc.get("continuous", {}).get("enabled") is True:
+            if parts[:2] != [".subactor", "recovery"] or not parts[-1] or len(parts) < 3:
+                return True
+    return False
+
+
+def check_uribench_pack(root: Path, *, require_present: bool = True) -> List[Finding]:
+    """Check policy data offline. Never load code or schemas from the project."""
+    files = [root / ".governance/uribench.json", root / "uribench.json"]
+    candidates = [p for p in files if p.is_symlink() or p.exists()]
+    if not candidates:
+        if not require_present:
+            return []
+        return [_err(
+            "GOV-URIBENCH-MISSING",
+            "The required UriBench policy is missing.",
+            ".governance/uribench.json",
+            "Add a wellmanifest.uribench/policy/v1 file at .governance/uribench.json or uribench.json.",
+        )]
+    try:
+        from urllib.parse import urlsplit
+
+        from jsonschema import Draft202012Validator
+
+        from wellman._bundled.uribench_check import check_config
+
+        validator = Draft202012Validator(json.loads(_URIBENCH_SCHEMA))
+    except (ImportError, ValueError):
+        return [_err(
+            "GOV-URIBENCH-INVALID", "The packaged UriBench checker is unavailable.",
+            ".governance/uribench.json", "Reinstall the wellman runtime.",
+        )]
+
+    findings: List[Finding] = []
+    for path in candidates:
+        rel = _rel(root, path)
+        try:
+            if (path.parent.is_symlink() or path.is_symlink() or not path.is_file()
+                    or path.stat().st_size > 2 * 1024 * 1024):
+                raise ValueError("Invalid policy path or size")
+            doc = _unique_json_load(path)
+            json.dumps(doc, allow_nan=False)
+            issues = {item["code"]: item["message"] for item in check_config(doc)}
+            if not validator.is_valid(doc):
+                # Prefer the standard's specific code for a known violation.
+                if not issues:
+                    issues["URIBENCH-INVALID"] = "The document does not conform to the UriBench policy schema."
+            else:
+                if _uribench_storage_invalid(doc):
+                    issues["URIBENCH-006"] = "Invalid repository storage or continuous lock path."
+                if "service_url" in doc:
+                    url = urlsplit(doc["service_url"])
+                    if (url.hostname not in ("127.0.0.1", "::1") or url.username is not None
+                            or url.port == 0):
+                        issues["URIBENCH-005"] = "Invalid service URL."
+        except (OSError, ValueError, RecursionError):
+            # The bundled URL parser can reject malformed addresses. Never echo
+            # raw exception text, duplicate keys, credentials or endpoint data.
+            issues = {"URIBENCH-INVALID": "Cannot read a bounded, local, valid JSON policy."}
+        if "URIBENCH-005" in issues:
+            issues["URIBENCH-005"] = "Use an HTTP(S) loopback address without credentials."
+        findings.extend(
+            _err(f"GOV-{code}", message, rel, "Check the policy against wellmanifest/uribench.")
+            for code, message in issues.items()
+        )
+    return findings

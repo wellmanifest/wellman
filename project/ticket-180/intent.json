@@ -1,0 +1,30 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-180",
+  "summary": "Register wellmanifest/uribench continuous quality-first benchmark standard",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-180/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/_bundled/uribench_check.py",
+    "src/wellman/applicability.py",
+    "src/wellman/domain_pack_checkers.py",
+    "src/wellman/registry.py",
+    "src/wellman/runner.py",
+    "src/wellman/schemas/standard-packs.json",
+    "tests/test_domain_pack_checkers.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

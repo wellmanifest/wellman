@@ -416,6 +416,9 @@ def check_account_runtime(root: Path) -> List[Finding]:
         )]
 
     allowed_schemas = {
+        "https://wellmanifest.com/schemas/account-runtime/v1",
+        "https://wellmanifest.com/schemas/service-access/v1",
+        # Existing consumers can still submit descriptors pinned before the host migration.
         "https://wellmanifest.dev/schemas/account-runtime/v1",
         "wellmanifest.account-runtime/v1",
         "https://wellmanifest.dev/schemas/service-access/v1",

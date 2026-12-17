@@ -781,6 +781,19 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
         schemas=["models/uribench-policy.schema.json", "models/uribench-execution-record.schema.json"],
         docs_url="https://github.com/wellmanifest/uribench",
     ),
+    "wellmanifest/live": StandardPack(
+        id="wellmanifest/live",
+        name="Live diagnostic catalog",
+        owner="wellmanifest/live",
+        description="Offline verification of public diagnostic histories, runbooks and Planfile review evidence",
+        minimum_level="S1",
+        execution_model="local-conformance",
+        owns=["diagnostic record schema", "public case histories", "review and runbook links"],
+        excludes=["runtime detection", "private observations", "ticket or execution authority"],
+        requires=["wellmanifest/logs", "wellmanifest/docs"],
+        schemas=["models/live.schema.json"],
+        docs_url="https://github.com/wellmanifest/live",
+    ),
 }
 
 # Standard profiles grouping multiple standard packs
@@ -918,6 +931,7 @@ def get_standard(standard_id: str) -> Optional[StandardPack]:
         "webpage": "wellmanifest/webpage",
         "usermanual": "wellmanifest/usermanual",
         "uribench": "wellmanifest/uribench",
+        "live": "wellmanifest/live",
     }
     normalized = aliases.get(standard_id, standard_id)
     return STANDARDS_CATALOG.get(normalized)

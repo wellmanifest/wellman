@@ -532,6 +532,7 @@ class ConformanceRunner:
         if "wellmanifest/menu" in registered_reqs or (self.root / ".governance" / "menu.json").is_file():
             findings.extend(self.check_menu())
         findings.extend(self.check_uribench(require_present="wellmanifest/uribench" in registered_reqs))
+        findings.extend(self.check_live(require_present="wellmanifest/live" in registered_reqs))
         if "wellmanifest/dependency-updates" in registered_reqs or (
             self.root / ".governance" / "dependency-updates.json"
         ).is_file() or (self.root / ".governance" / "dependency-update-plan.json").is_file():
@@ -1156,6 +1157,11 @@ class ConformanceRunner:
         from wellman.domain_pack_checkers import check_uribench_pack
         return check_uribench_pack(self.root, require_present=require_present)
 
+    def check_live(self, *, require_present: bool = True) -> List[Finding]:
+        """Validate a public Live catalog, without opening a producer's store."""
+        from wellman.live_pack_checker import check_live_pack
+        return check_live_pack(self.root, require_present=require_present)
+
     def check_taskand(self) -> List[Finding]:
         """Validate wellmanifest/taskand capsule contracts, grants, bundles, and DAG task orchestration."""
         from wellman.uri_pack_checkers import check_taskand_pack
@@ -1548,6 +1554,7 @@ class ConformanceRunner:
             "wellmanifest/brand": self.check_brand,
             "wellmanifest/menu": self.check_menu,
             "wellmanifest/uribench": self.check_uribench,
+            "wellmanifest/live": self.check_live,
             "wellmanifest/dependency-updates": self.check_dependency_updates,
         }
         check = checks.get(standard_id)

@@ -194,3 +194,35 @@ def test_worktree_head_resolves_merge_base_against_head(tmp_path: Path) -> None:
 
     summary_ok, findings_ok = check_bump_against_base(root, base="main", head="WORKTREE")
     assert summary_ok["ok"] and summary_ok["status"] == "ok" and findings_ok == []
+
+
+def test_semver_cannot_discover_a_parent_above_the_execution_ceiling(tmp_path, monkeypatch):
+    parent = _init_repo(tmp_path)
+    ceiling = parent / "scratch"
+    empty = ceiling / "candidate"
+    empty.mkdir(parents=True)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(ceiling))
+
+    for staged in (False, True):
+        result, findings = check_bump_against_base(empty, base="main", staged=staged)
+        assert result["status"] == "git_error"
+        assert not result["ok"]
+        assert [f.code for f in findings] == ["SEMVER-025"]
+
+
+def test_semver_honors_nested_repo_without_inheriting_git_overrides(tmp_path, monkeypatch):
+    parent = _init_repo(tmp_path)
+    ceiling = parent / "scratch"
+    ceiling.mkdir()
+    nested = _init_repo(ceiling)
+    (nested / "src" / "app.py").write_text("VALUE = 42\n", encoding="utf-8")
+    _git(nested, "add", "src/app.py")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(ceiling))
+    monkeypatch.setenv("GIT_DIR", str(parent / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(parent))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(parent / ".git" / "index"))
+
+    result, findings = check_bump_against_base(nested, base="main", staged=True)
+    assert result["material_files"] == ["src/app.py"]
+    assert not result["ok"]
+    assert any(f.code == "SEMVER-025" for f in findings)

@@ -71,7 +71,13 @@ _ALLOWED_POLICY_KEYS = frozenset({
 
 
 def _git_env() -> Dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # Keep the executor's repository discovery boundary. Inherited repository,
+    # worktree, index and configuration overrides must still be discarded.
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("GIT_") or key == "GIT_CEILING_DIRECTORIES"
+    }
 
 
 def _has_symlink(root: Path, candidate: Path) -> bool:

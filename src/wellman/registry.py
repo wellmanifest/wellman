@@ -768,6 +768,19 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
         schemas=[],
         docs_url="https://github.com/wellmanifest/usermanual",
     ),
+    "wellmanifest/uribench": StandardPack(
+        id="wellmanifest/uribench",
+        name="Continuous Quality-First Empirical Benchmark SSOT Standard",
+        owner="wellmanifest/uribench",
+        description="Continuous quality-first empirical benchmark SSOT, 9-class deterministic anomaly routing, and read-only execution telemetry contracts",
+        minimum_level="S1",
+        execution_model="local-conformance",
+        owns=["quality-first benchmark policy", "anomaly strategy taxonomy", "read-only benchmark SSOT contract"],
+        excludes=["execution authority", "merge authority", "verified runtime conformance"],
+        requires=["wellmanifest/ssot", "wellmanifest/worktrees"],
+        schemas=["models/uribench-policy.schema.json", "models/uribench-execution-record.schema.json"],
+        docs_url="https://github.com/wellmanifest/uribench",
+    ),
 }
 
 # Standard profiles grouping multiple standard packs
@@ -904,6 +917,7 @@ def get_standard(standard_id: str) -> Optional[StandardPack]:
         "scope": "wellmanifest/scope",
         "webpage": "wellmanifest/webpage",
         "usermanual": "wellmanifest/usermanual",
+        "uribench": "wellmanifest/uribench",
     }
     normalized = aliases.get(standard_id, standard_id)
     return STANDARDS_CATALOG.get(normalized)

@@ -820,6 +820,19 @@
         "merge authority",
         "verified runtime conformance"
       ]
+    },
+    {
+      "id": "wellmanifest/live",
+      "owns": [
+        "diagnostic record schema",
+        "public case histories",
+        "review and runbook links"
+      ],
+      "excludes": [
+        "runtime detection",
+        "private observations",
+        "ticket or execution authority"
+      ]
     }
   ]
 }

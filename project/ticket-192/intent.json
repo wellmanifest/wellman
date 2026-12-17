@@ -1,0 +1,30 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-192",
+  "summary": "Register Wellmanifest Live and verify public diagnostic records offline",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-192/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/_bundled/live_check.py",
+    "src/wellman/applicability.py",
+    "src/wellman/live_pack_checker.py",
+    "src/wellman/registry.py",
+    "src/wellman/runner.py",
+    "src/wellman/schemas/standard-packs.json",
+    "tests/test_live_pack_checker.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

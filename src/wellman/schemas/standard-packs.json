@@ -826,7 +826,8 @@
       "owns": [
         "diagnostic record schema",
         "public case histories",
-        "review and runbook links"
+        "review and runbook links",
+        "public diagnostic challenge"
       ],
       "excludes": [
         "runtime detection",

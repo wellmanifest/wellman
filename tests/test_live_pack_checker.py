@@ -29,6 +29,8 @@ def test_live_registration_and_explicit_requirement(tmp_path):
     assert pack is not None and pack.id == "wellmanifest/live"
     assert pack.minimum_level == "S1" and pack.execution_model == "local-conformance"
     assert pack.requires == ["wellmanifest/logs", "wellmanifest/docs"]
+    assert "public diagnostic challenge" in pack.owns
+    assert pack.schemas == ["models/live.schema.json", "models/challenge.schema.json"]
     assert CAPABILITIES["live"] == "quality:diagnostic-catalog"
     catalog = json.loads(files("wellman.schemas").joinpath("standard-packs.json").read_text())
     row, = (r for r in catalog["packs"] if r["id"] == pack.id)
@@ -38,6 +40,7 @@ def test_live_registration_and_explicit_requirement(tmp_path):
 
 def test_unrelated_cases_and_consumers_do_not_require_a_catalog(tmp_path):
     _write(tmp_path / "models/cases.json", [])
+    _write(tmp_path / "models/challenge.v1.json", [])
     (tmp_path / "pyproject.toml").write_text('[project]\ndependencies = ["wellmanifest-live"]\n')
     assert not [f for f in ConformanceRunner(tmp_path).run_all() if f.code.startswith("GOV-LIVE")]
 
@@ -79,6 +82,13 @@ def catalog(tmp_path, monkeypatch):
         } for signal in ("drift", "timeout")},
     })
     monkeypatch.setattr(live_pack_checker, "SCHEMA_SHA256", hashlib.sha256(schema.read_bytes()).hexdigest())
+    question_schema = tmp_path / "models/challenge.schema.json"
+    _write(question_schema, {"type": "object"})
+    questions = {"cases": [{"id": "sample", "expected": "drift"}], "version": 1}
+    _write(tmp_path / "models/challenge.v1.json", questions)
+    monkeypatch.setattr(live_pack_checker, "CHALLENGE_SCHEMA_SHA256",
+                        hashlib.sha256(question_schema.read_bytes()).hexdigest(), raising=False)
+    monkeypatch.setattr(live_pack_checker, "CHALLENGE_SUITE_SHA256", live.digest(questions), raising=False)
     errors = tmp_path / "errors"
     _write(errors / "catalog.v1.json", {
         "schema": "wellmanifest.logs/adopter-error-catalog/v1",
@@ -141,6 +151,7 @@ def test_catalog_requires_all_links_and_review_outcomes(tmp_path, catalog):
 
 @pytest.mark.parametrize("relative", [
     "models", "models/live.schema.json", "models/cases.json",
+    "models/challenge.schema.json", "models/challenge.v1.json",
     "errors", "errors/runbooks", "errors/runbooks/LIVE-CONTRACT-001.md",
 ])
 def test_live_paths_must_be_local(tmp_path, catalog, relative):
@@ -164,3 +175,37 @@ def test_auto_discovery_survives_accidental_schema_removal(tmp_path, catalog):
     (tmp_path / "models/live.schema.json").unlink()
     codes = {f.code for f in ConformanceRunner(tmp_path).run_all()}
     assert "GOV-LIVE-MISSING" in codes
+
+
+@pytest.mark.parametrize("names", [
+    ["challenge.schema.json"], ["challenge.v1.json"], ["challenge.schema.json", "challenge.v1.json"],
+])
+def test_challenge_is_required_even_after_removal(tmp_path, catalog, names):
+    for name in names:
+        (tmp_path / "models" / name).unlink()
+    findings = [f for f in ConformanceRunner(tmp_path).run_all() if f.code.startswith("GOV-LIVE")]
+    assert [(f.code, f.path) for f in findings] == [("GOV-LIVE-CHALLENGE-MISSING", "models/" + names[0])]
+
+
+@pytest.mark.parametrize(("name", "raw", "code"), [
+    ("challenge.schema.json", b'{"$ref":"https://private.invalid/x"}', "CHALLENGE-SCHEMA"),
+    ("challenge.v1.json", b'{"cases":[{"id":"sample","expected":"private.invalid"}],"version":1}',
+     "CHALLENGE-DIGEST"),
+    ("challenge.v1.json", b'{"private.invalid":1,"private.invalid":2}', "DUPLICATE-KEY"),
+    ("challenge.v1.json", b'["private.invalid",', "JSON"),
+    ("challenge.v1.json", b"x" * (8 * 1024 * 1024 + 1), "SIZE"),
+])
+def test_challenge_pins_fail_closed_and_redact_input(tmp_path, catalog, name, raw, code):
+    (tmp_path / "models" / name).write_bytes(raw)
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/live")
+    assert [(f.code, f.path) for f in findings] == [("GOV-LIVE-" + code, "models/" + name)]
+    assert "private.invalid" not in repr(findings)
+
+
+def test_challenge_uses_canonical_data_and_ignores_target_code(tmp_path, catalog):
+    path = tmp_path / "models/challenge.v1.json"
+    path.write_text(json.dumps(json.loads(path.read_bytes()), indent=2, sort_keys=True))
+    script = tmp_path / "operations/challenge.py"
+    script.parent.mkdir()
+    script.write_text('raise RuntimeError("untrusted implementation")')
+    assert _live_codes(tmp_path) == []

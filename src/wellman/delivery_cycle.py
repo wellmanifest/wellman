@@ -44,7 +44,7 @@ REMEDIES = {
     "rework": "Run the repository gate on the merge with the current base before opening the pull request.",
     "admission": "Check the coordinator poll interval, API budget and paused admission of the CI queue.",
     "verification": "Reduce the suite with testless, run independent test files in parallel, then re-measure.",
-    "publication": "Wake the independent Validator on the green status instead of waiting for its next sweep.",
+    "publication": "Check how many workers the Validator wakeup used, its queue and the host load.",
     UNVERIFIED: "Merged without a green status: find out why CI did not finish first, or add a CI profile.",
 }
 _REPOSITORY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$")

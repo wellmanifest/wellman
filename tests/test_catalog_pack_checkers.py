@@ -148,6 +148,19 @@ def test_authority_and_repair_lifecycle_valid_and_invalid(tmp_path: Path) -> Non
     ]
 
 
+@pytest.mark.parametrize("host", ["wellmanifest.com", "wellmanifest.dev"])
+@pytest.mark.parametrize("kind", ["account-runtime", "service-access"])
+def test_account_runtime_accepts_schema_host_aliases(tmp_path: Path, host: str, kind: str) -> None:
+    _write_json(
+        tmp_path / ".governance" / f"{kind}.json",
+        {
+            "$schema": f"https://{host}/schemas/{kind}/v1",
+            "accounts": [{"id": "acct-1", "credentialRef": "vault://prod/github"}],
+        },
+    )
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/account-runtime") == []
+
+
 def test_account_runtime_skills_status_and_performance(tmp_path: Path) -> None:
     acct_path = tmp_path / ".governance" / "account-runtime.json"
     _write_json(

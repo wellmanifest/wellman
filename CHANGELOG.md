@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-19
+
+### Added
+- Add `wellman delivery measure`, which splits the time from opening a pull request to its merge into stages and names the slow one, and `wellman delivery test-budget`, which holds a CI test command to a time budget (`ticket-194`).
+- Register the Live standard and check its public diagnostic histories and reviewed question set offline (`ticket-192`, `ticket-193`).
+- Add the offline API contract and cross-surface plan parity checks (`ticket-188`).
+
+### Fixed
+- Accept canonical `wellmanifest.com` schema URLs (`ticket-189`).
+- Preserve Git discovery boundaries in SemVer validation (`ticket-191`).
+
 ## [0.24.0] - 2026-12-08
 
 ### Added

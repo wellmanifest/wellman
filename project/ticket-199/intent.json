@@ -1,0 +1,90 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-199",
+  "summary": "Prepare Wellman 0.26.0 cache standard release",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-199/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "CHANGELOG.md",
+    "README.md",
+    "VERSION",
+    "pyproject.toml",
+    "src/wellman/__init__.py",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "b864b9247114f15e2ccf40ac056f2d4ceed859c6",
+    "targetBranch": "main",
+    "outcome": "Prepare synchronized Wellman 0.26.0 release with published cache standard registration",
+    "nonGoals": [
+      "No behavior change.",
+      "No PyPI publication."
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 15,
+    "budgets": {
+      "maxAffectedComponents": 2,
+      "maxImplementationFiles": 7,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Restore approved cache draft metadata and synchronize four version carriers; source checker, applicability and registry already merged.",
+      "components": [
+        {
+          "name": "release-metadata",
+          "paths": [
+            "VERSION",
+            "CHANGELOG.md",
+            "README.md",
+            "pyproject.toml",
+            "src/wellman/__init__.py",
+            "uv.lock"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Restore accepted base b864b9247114f15e2ccf40ac056f2d4ceed859c6 or revert independently merged metadata PR."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q tests/test_registry.py tests/test_registry_dependencies.py tests/test_cache_pack_checker.py",
+          "uv lock --check"
+        ],
+        "evidence": "Version metadata and exact cache schema digest agree."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh --actor agent"
+        ],
+        "evidence": "Native gate passes; independently approved merge and source release proof recorded separately."
+      }
+    ]
+  }
+}

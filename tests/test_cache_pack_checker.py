@@ -146,3 +146,38 @@ def test_opened_nonregular_descriptor_is_rejected(tmp_path, monkeypatch):
 
     monkeypatch.setattr(os, "fstat", special)
     assert [item.code for item in check_cache(tmp_path)] == ["GOV-CACHE-002"]
+
+
+def test_alternate_declaration_preserves_directory_and_validates_actual_file(tmp_path):
+    primary = tmp_path / ".cache"
+    primary.mkdir()
+    payload = primary / "persist"
+    payload.write_bytes(b"keep")
+    assert [item.code for item in check_cache(tmp_path)] == ["GOV-CACHE-001"]
+    alternate = tmp_path / ".cache.json"
+    alternate.write_text(json.dumps(_valid()) + "\n", encoding="utf-8")
+    assert check_cache(tmp_path, required=True) == []
+    assert payload.read_bytes() == b"keep"
+    document = _valid()
+    document["entries"][0]["pattern"] = ".cache.json"
+    alternate.write_text(json.dumps(document) + "\n", encoding="utf-8")
+    findings = check_cache(tmp_path)
+    assert [item.code for item in findings] == ["GOV-CACHE-013"]
+    assert findings[0].path == ".cache.json"
+    assert payload.read_bytes() == b"keep"
+
+
+def test_ambiguous_alternate_never_becomes_valid_without_real_directory(tmp_path):
+    alternate = tmp_path / ".cache.json"
+    alternate.write_text(json.dumps(_valid()) + "\n", encoding="utf-8")
+    assert [item.code for item in check_cache(tmp_path, required=False)] == ["GOV-CACHE-001"]
+    primary = tmp_path / ".cache"
+    primary.write_text(json.dumps(_valid()) + "\n", encoding="utf-8")
+    assert [item.code for item in check_cache(tmp_path, required=True)] == ["GOV-CACHE-001"]
+    assert primary.is_file() and alternate.is_file()
+
+
+def test_optional_runner_detects_alternate_without_primary(tmp_path):
+    (tmp_path / ".cache.json").write_text(json.dumps(_valid()) + "\n", encoding="utf-8")
+    findings = ConformanceRunner(tmp_path).run_all()
+    assert any(item.code == "GOV-CACHE-001" for item in findings)

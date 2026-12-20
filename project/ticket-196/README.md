@@ -33,3 +33,8 @@ Nonblocking regular-file reads reject FIFO replacement.
 
 The owner recovery archive preserves the original 13 cache-related edits and
 the exact stash. Raw test records remain outside tracked files.
+
+Independent review rejected platform test skips. The replacement tests
+exercise real symlinks and FIFO swaps where available, use alternative
+filesystem or metadata observations on other hosts, and verify rejection
+of nonregular opened descriptors on every platform.

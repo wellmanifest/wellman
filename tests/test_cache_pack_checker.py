@@ -2,6 +2,8 @@
 
 import json
 import os
+import stat
+from pathlib import Path
 
 import pytest
 
@@ -64,7 +66,6 @@ def test_new_project_required_files_include_cache_contract(tmp_path):
     assert paths == {"README.md", ".cache"}
 
 
-
 @pytest.mark.parametrize(("field", "value"), [
     ("kind", []),
     ("disposition", {}),
@@ -104,27 +105,44 @@ def test_invalid_cache_bytes_return_findings(tmp_path):
         assert [item.code for item in check_cache(tmp_path)] == ["GOV-CACHE-002"]
 
 
-def test_dangling_optional_cache_declaration_is_rejected(tmp_path):
+def test_dangling_optional_cache_declaration_is_rejected(tmp_path, monkeypatch):
+    path = tmp_path / ".cache"
     try:
-        (tmp_path / ".cache").symlink_to(tmp_path / "missing")
+        path.symlink_to(tmp_path / "missing")
     except (NotImplementedError, OSError):
-        pytest.skip("platform does not allow symlinks")
+        original = Path.is_symlink
+        monkeypatch.setattr(Path, "is_symlink", lambda item: item == path or original(item))
     assert [item.code for item in check_cache(tmp_path, required=False)] == ["GOV-CACHE-001"]
 
 
-@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="requires FIFO support")
-def test_cache_replaced_with_fifo_is_rejected_without_reading(tmp_path, monkeypatch):
+def test_cache_replaced_with_special_file_is_rejected_without_reading(tmp_path, monkeypatch):
     path = tmp_path / ".cache"
     path.write_text(json.dumps(_valid()) + "\n", encoding="utf-8")
     original_open = os.open
 
     def swap(path_to_open, flags, *args, **kwargs):
         if path_to_open == path:
-            assert flags & os.O_NONBLOCK
             path.unlink()
-            os.mkfifo(path)
+            if hasattr(os, "mkfifo"):
+                assert flags & os.O_NONBLOCK
+                os.mkfifo(path)
+            else:
+                path.mkdir()
         return original_open(path_to_open, flags, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", swap)
     findings = check_cache(tmp_path)
     assert [item.code for item in findings] == ["GOV-CACHE-002"]
+
+
+def test_opened_nonregular_descriptor_is_rejected(tmp_path, monkeypatch):
+    path = tmp_path / ".cache"
+    path.write_text(json.dumps(_valid()) + "\n", encoding="utf-8")
+    original_fstat = os.fstat
+
+    def special(fd):
+        result = original_fstat(fd)
+        return os.stat_result((stat.S_IFIFO | 0o600, *result[1:]))
+
+    monkeypatch.setattr(os, "fstat", special)
+    assert [item.code for item in check_cache(tmp_path)] == ["GOV-CACHE-002"]

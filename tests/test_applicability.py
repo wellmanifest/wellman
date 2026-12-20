@@ -509,3 +509,9 @@ def test_every_registered_standard_has_a_declarative_applicability_rule():
     assert set(RULES) == set(STANDARDS_CATALOG)
     assert RULES['wellmanifest/data-plane']['applies_when']['all'] == [
         {'feature': 'contract:event-data-plane', 'is': 'present'}]
+
+
+def test_cache_applicability_has_explicit_declaration_evidence():
+    from wellman.applicability import CAPABILITIES
+
+    assert CAPABILITIES["cache"] == "contract:cache-declaration"

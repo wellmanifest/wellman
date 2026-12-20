@@ -41,6 +41,7 @@ CAPABILITIES = {
     'report':'quality:report','env-dsl':'contract:env-dsl',
     'status':'lifecycle:status','performance':'quality:performance',
     'data-plane':'contract:event-data-plane',
+    'cache':'contract:cache-declaration',
     'python':'language:python',
     'nolimits':'runtime:limit-remediation',
     'auth-lifecycle':'security:authentication-lifecycle',

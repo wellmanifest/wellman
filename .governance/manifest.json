@@ -57,6 +57,7 @@
       "governance": {
         "ownedPaths": [
           ".aider.conf.yml",
+          ".cache",
           ".cursor/rules/**",
           ".githooks/**",
           ".github/copilot-instructions.md",

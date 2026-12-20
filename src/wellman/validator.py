@@ -241,6 +241,20 @@ class StandardsValidator:
         if not standard_version:
             findings.append(Finding("GOV-MANIFEST-NO-VERSION", "manifest.json missing 'standard.version'"))
 
+        required_files = manifest_data.get("requiredFiles")
+        if isinstance(required_files, list):
+            for relative in required_files:
+                if not isinstance(relative, str) or not relative.strip():
+                    continue
+                candidate = self.root / relative
+                if not candidate.exists():
+                    findings.append(Finding(
+                        code="GOV-BOOT-001",
+                        message=f"Required project file declared by new-project is missing: {relative}",
+                        path=relative,
+                        remediation=f"Create {relative}; new-project requiredFiles is the project file contract.",
+                    ))
+
         # Check lockfile
         if standard_home:
             pass
@@ -497,6 +511,7 @@ class StandardsValidator:
             "wellmanifest/ssot",
             "wellmanifest/project-ssot",
             "wellmanifest/hostguard",
+            "wellmanifest/cache",
         }
         if has_lock or has_local_ci:
             checked.update({

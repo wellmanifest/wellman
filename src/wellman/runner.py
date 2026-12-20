@@ -477,6 +477,8 @@ class ConformanceRunner:
             findings.extend(self.check_dockuri())
         if "wellmanifest/report" in registered_reqs:
             findings.extend(self.check_report())
+        if "wellmanifest/cache" in registered_reqs or (self.root / ".cache").exists():
+            findings.extend(self.check_cache(required="wellmanifest/cache" in registered_reqs))
         if "wellmanifest/hostguard" in registered_reqs:
             findings.extend(self.check_hostguard())
         if "wellmanifest/flowguard" in registered_reqs or (self.root / "flowguard.policy.json").is_file():
@@ -1033,6 +1035,12 @@ class ConformanceRunner:
             )]
         return []
 
+    def check_cache(self, required: bool = False) -> List[Finding]:
+        """Validate wellmanifest/cache `.cache` declaration."""
+        from wellman.cache_pack_checker import check_cache
+
+        return check_cache(self.root, required=required)
+
     def check_hostguard(self) -> List[Finding]:
         """Validate wellmanifest/hostguard resource & storage guard contract when present."""
         findings: List[Finding] = []
@@ -1515,6 +1523,7 @@ class ConformanceRunner:
             "wellmanifest/nohardcode": self.check_nohardcode,
             "wellmanifest/ssot": lambda: self.check_ssot(require_present=True),
             "wellmanifest/project-ssot": lambda: self.check_ssot(require_present=True),
+            "wellmanifest/cache": lambda: self.check_cache(required=True),
             "wellmanifest/hostguard": self.check_hostguard,
             "wellmanifest/flowguard": self.check_flowguard,
             "wellmanifest/deployment": lambda: (

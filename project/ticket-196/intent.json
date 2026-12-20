@@ -1,0 +1,93 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-196",
+  "summary": "Align cache v1 validator with published reference contract",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-196/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/cache_pack_checker.py",
+    "src/wellman/runner.py",
+    "src/wellman/schemas/project-cache.schema.json",
+    "src/wellman/validator.py",
+    "tests/test_cache_pack_checker.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "8e7d2f8da9540e33b79f8fbed77e7e71b3439a90",
+    "targetBranch": "main",
+    "outcome": "Align the Wellman cache project validator and schema with the independently published cache v1 standard at 39cddea96e386afeffa8049d01d072698dc75787.",
+    "nonGoals": [
+      "Registry pack registration and version/release metadata remain in separately owned scope. Preserve the unrelated terminal ticket-193 and existing report."
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 9,
+      "maxAffectedComponents": 3,
+      "maxPublicInterfaceChanges": 2,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Use the published cache schema byte-for-byte, preserve valid declarations, and harden malformed JSON and file access while using existing Wellman finding and runner APIs.",
+      "components": [
+        {
+          "name": "reference-validation",
+          "paths": [
+            "src/wellman/cache_pack_checker.py",
+            "src/wellman/schemas/project-cache.schema.json",
+            "tests/test_cache_pack_checker.py"
+          ]
+        },
+        {
+          "name": "validation-entrypoints",
+          "paths": [
+            "src/wellman/runner.py",
+            "src/wellman/validator.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "Support wellmanifest/cache v1 structured validation findings."
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Reviewed revert of the application validator change; keep the operator-transferred draft archive."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_cache_pack_checker.py"
+        ],
+        "evidence": "Malformed inputs, special files, and valid controls are handled without escaped exceptions."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh"
+        ],
+        "evidence": "Schema matches published cache revision and native gate passes."
+      }
+    ]
+  }
+}

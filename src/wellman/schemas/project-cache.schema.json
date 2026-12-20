@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wellmanifest.com/schemas/cache/project-cache.schema.json",
+  "title": "Wellmanifest project .cache declaration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "entries"],
+  "properties": {
+    "schema": {"const": "wellmanifest.cache/v1"},
+    "project": {"type": "string", "minLength": 1, "maxLength": 128, "not": {"pattern": "[^A-Za-z0-9_.:/-]"}},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "kind", "disposition", "cleanup", "reason"],
+        "properties": {
+          "pattern": {"type": "string", "minLength": 1, "maxLength": 512},
+          "kind": {"enum": ["file", "directory", "any"]},
+          "disposition": {"enum": ["temporary", "generated", "evidence", "durable", "protected"]},
+          "cleanup": {"enum": ["after-success", "manual", "never"]},
+          "reason": {"type": "string", "minLength": 1, "maxLength": 240, "not": {"pattern": "[\\r\\n]"}}
+        }
+      }
+    }
+  }
+}

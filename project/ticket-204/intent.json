@@ -1,0 +1,90 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-204",
+  "summary": "Prepare Wellman 0.27.0 alternate cache declaration release",
+  "workstream": "integration",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-204/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "CHANGELOG.md",
+    "README.md",
+    "VERSION",
+    "pyproject.toml",
+    "src/wellman/__init__.py",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "36b5695f2c4727d7279cfa7a91d97e3b04f09686",
+    "targetBranch": "main",
+    "outcome": "Prepare synchronized Wellman 0.27.0 release with published cache alternate location support",
+    "nonGoals": [
+      "Change checker behavior in the release metadata slice.",
+      "Deploy the fleet or rewrite previous releases."
+    ],
+    "complexity": "M",
+    "estimatedMinutes": 15,
+    "budgets": {
+      "maxAffectedComponents": 2,
+      "maxImplementationFiles": 7,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Synchronize four version carriers and changelog after independent merge of alternate checker PR #214 and publication of cache 0.2.0.",
+      "components": [
+        {
+          "name": "release-metadata",
+          "paths": [
+            "VERSION",
+            "CHANGELOG.md",
+            "README.md",
+            "pyproject.toml",
+            "src/wellman/__init__.py",
+            "uv.lock"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the metadata PR through protected delivery before publishing a new version."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q tests/test_registry.py tests/test_registry_dependencies.py tests/test_cache_pack_checker.py",
+          "uv lock --check"
+        ],
+        "evidence": "Version metadata and exact cache schema digest agree."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh --actor agent"
+        ],
+        "evidence": "Native gate passes; independently approved merge and source release proof recorded separately."
+      }
+    ]
+  }
+}

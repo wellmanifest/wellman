@@ -61,6 +61,7 @@ own verified evidence before production use or publication.
 | `wellmanifest/validation-attestation` | Exact-Head Evidence & Attestation | S4 | Protected |
 | `wellmanifest/authority-lifecycle` | Authority Lease & Expiry Semantics | S5 | Runtime |
 | `wellmanifest/agent` | Autonomous AI Agent Contract & Host Registry | S4 | Protected |
+| `wellmanifest/cache` | Project Temporary Storage Lifecycle Declaration | S3 | Protected |
 | `wellmanifest/docs` | Documentation Readiness & Docs Gate | S3 | Protected |
 | `wellmanifest/dsl` | Domain Specific Language Interoperability | S4 | Protected |
 | `wellmanifest/code-dsl` | Code-Level AST Semantic Query Contract | S4 | Protected |

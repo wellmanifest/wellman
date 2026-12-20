@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-20
+
+- Register and validate `wellmanifest/cache` project `.cache` declarations and enforce new-project `requiredFiles` during `wellman check`, using the published `wellmanifest/cache` v0.1.0 schema at revision `39cddea96e386afeffa8049d01d072698dc75787`.
+
 ## [0.25.0] - 2026-12-19
 
 ### Added

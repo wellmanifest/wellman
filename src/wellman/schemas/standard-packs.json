@@ -834,6 +834,17 @@
         "private observations",
         "ticket or execution authority"
       ]
+    },
+    {
+      "id": "wellmanifest/cache",
+      "owns": [
+        "project .cache lifecycle declarations",
+        "temporary path classification"
+      ],
+      "excludes": [
+        "deletion authority",
+        "runtime cleanup execution"
+      ]
     }
   ]
 }

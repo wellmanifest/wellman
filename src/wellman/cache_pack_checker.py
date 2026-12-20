@@ -67,8 +67,8 @@ def validate_cache_document(document: object, source: str) -> list[tuple[str, st
                 issues.append(("GOV-CACHE-012", f"{location}: pattern contains a noncanonical path component"))
             if any("**" in part and part != "**" for part in parts):
                 issues.append(("GOV-CACHE-012", f"{location}: ** must be an entire component"))
-            if pattern == ".cache":
-                issues.append(("GOV-CACHE-013", f"{location}: pattern cannot target .cache itself"))
+            if pattern == ".cache" or parts[0] == ".cache.json":
+                issues.append(("GOV-CACHE-013", f"{location}: pattern cannot target a reserved cache declaration location"))
             if any(pattern == prefix or pattern.startswith(prefix + "/")
                    or pattern.split("/")[0] == prefix for prefix in PROTECTED_PREFIXES):
                 issues.append(("GOV-CACHE-014", f"{location}: pattern targets protected repository state"))
@@ -118,25 +118,51 @@ def _read_regular_file(path: Path) -> bytes:
         return stream.read()
 
 
+def _location_kind(path: Path) -> str:
+    if path.is_symlink():
+        return "unsafe"
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return "missing"
+    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return "unsafe"
+    if stat.S_ISREG(info.st_mode):
+        return "file"
+    if stat.S_ISDIR(info.st_mode):
+        return "directory"
+    return "unsafe"
+
+
+def _project_declaration(root: Path) -> tuple[Path | None, str | None]:
+    primary, alternate = root / ".cache", root / ".cache.json"
+    try:
+        primary_kind, alternate_kind = _location_kind(primary), _location_kind(alternate)
+    except OSError as error:
+        return primary, str(error)
+    if primary_kind == "file" and alternate_kind == "missing":
+        return primary, None
+    if primary_kind == "directory" and alternate_kind == "file":
+        return alternate, None
+    if primary_kind == "missing" and alternate_kind == "missing":
+        return None, None
+    if primary_kind == "directory" and alternate_kind == "missing":
+        return primary, "Preserve the .cache directory; a regular .cache.json declaration is required."
+    return primary, "Ambiguous or unsafe cache declaration locations."
+
+
 def check_cache(root: Path, *, required: bool = False) -> List["Finding"]:
     from wellman.validator import Finding
 
-    path = root / ".cache"
-    if not path.exists() and not path.is_symlink():
-        if not required:
-            return []
+    path, issue = _project_declaration(root)
+    if path is None and issue is None and not required:
+        return []
+    if path is None or issue is not None:
         return [Finding(
             code="GOV-CACHE-001",
-            message="Repository requires wellmanifest/cache but root .cache is missing.",
-            path=".cache",
-            remediation="Create .cache with `fixmem cache init .` or according to wellmanifest/cache/v1.",
-        )]
-    if path.is_symlink() or not path.is_file():
-        return [Finding(
-            code="GOV-CACHE-001",
-            message="Project .cache must be a regular file, not a symlink or directory.",
-            path=".cache",
-            remediation="Replace .cache with a regular wellmanifest.cache/v1 JSON file.",
+            message=issue or "Repository requires wellmanifest/cache but root declaration is missing.",
+            path=path.name if path else ".cache",
+            remediation="Use a regular .cache file, or .cache.json beside a real .cache directory. Preserve existing data.",
         )]
     try:
         raw = _read_regular_file(path).decode("utf-8")
@@ -145,19 +171,22 @@ def check_cache(root: Path, *, required: bool = False) -> List["Finding"]:
         if "\r" in raw:
             raise ValueError("only LF line endings are canonical")
         document = json.loads(raw, object_pairs_hook=_unique_fields)
+        current, current_issue = _project_declaration(root)
+        if current_issue is not None or current != path:
+            raise ValueError("declaration locations changed during validation")
     except (OSError, ValueError, RecursionError) as error:
         return [Finding(
             code="GOV-CACHE-002",
-            message=f"Project .cache is unreadable or invalid JSON: {error}",
-            path=".cache",
-            remediation="Rewrite .cache as UTF-8 LF JSON matching wellmanifest.cache/v1.",
+            message=f"Project {path.name} is unreadable or invalid JSON: {error}",
+            path=path.name,
+            remediation="Rewrite the selected declaration as UTF-8 LF JSON matching wellmanifest.cache/v1.",
         )]
     findings = []
-    for code, message in validate_cache_document(document, ".cache"):
+    for code, message in validate_cache_document(document, path.name):
         findings.append(Finding(
             code=code,
-            message="Project .cache violates wellmanifest/cache: " + message,
-            path=".cache",
-            remediation="Correct the .cache entry according to wellmanifest/cache/spec/CACHE.md.",
+            message=f"Project {path.name} violates wellmanifest/cache: " + message,
+            path=path.name,
+            remediation="Correct the declaration entry according to wellmanifest/cache/spec/CACHE.md.",
         ))
     return findings

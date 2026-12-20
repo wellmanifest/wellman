@@ -477,8 +477,7 @@ class ConformanceRunner:
             findings.extend(self.check_dockuri())
         if "wellmanifest/report" in registered_reqs:
             findings.extend(self.check_report())
-        if "wellmanifest/cache" in registered_reqs or (self.root / ".cache").exists():
-            findings.extend(self.check_cache(required="wellmanifest/cache" in registered_reqs))
+        findings.extend(self.check_cache(required="wellmanifest/cache" in registered_reqs))
         if "wellmanifest/hostguard" in registered_reqs:
             findings.extend(self.check_hostguard())
         if "wellmanifest/flowguard" in registered_reqs or (self.root / "flowguard.policy.json").is_file():

@@ -181,3 +181,23 @@ def test_sorust_scope_webpage_usermanual_registered_as_local_conformance(tmp_pat
         report = json.loads(capsys.readouterr().out)
         assert all(f["code"] != "GOV-STANDARD-NOT-IMPLEMENTED" for f in report["findings"])
         assert any(f["code"] == missing_code for f in report["findings"])
+
+
+def test_cache_standard_registration():
+    from hashlib import sha256
+    from pathlib import Path
+
+    cache = get_standard("cache")
+    assert cache is get_standard("wellmanifest/cache")
+    assert cache.execution_model == "protected-conformance"
+    assert "deletion authority" in cache.excludes
+    assert cache.schemas == ["project-cache.schema.json"]
+    from wellman.applicability import RULES
+
+    assert RULES[cache.id]["applies_when"]["all"] == [
+        {"feature": "contract:cache-declaration", "is": "present"}
+    ]
+    assert RULES[cache.id]["requires_evidence"] == ["complete:contract:cache-declaration"]
+    schema = Path(__file__).resolve().parents[1] / "src/wellman/schemas/project-cache.schema.json"
+    # Published wellmanifest/cache v0.1.0, 39cddea96e386afeffa8049d01d072698dc75787.
+    assert sha256(schema.read_bytes()).hexdigest() == "c8687e69c693a853baf5d294780068ec01abf66c7f3aad06911513e1b3d0bb91"

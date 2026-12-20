@@ -1,6 +1,7 @@
 """Tests for Wellman CLI commands."""
 
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -210,10 +211,14 @@ def test_wheel_version_inside_consumer_project(tmp_path, monkeypatch, target):
 
 
 def test_cli_version(capsys):
-    expected_version = (
-        Path(__file__).resolve().parents[1] / "VERSION"
-    ).read_text(encoding="utf-8").strip()
-    assert __version__ == expected_version == "0.25.0"
+    root = Path(__file__).resolve().parents[1]
+    expected_version = (root / "VERSION").read_text(encoding="utf-8").strip()
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", expected_version)
+    assert __version__ == expected_version
+    package = (root / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.search(r'^version = "' + re.escape(expected_version) + r'"$', package, re.MULTILINE)
+    lock = (root / "uv.lock").read_text(encoding="utf-8")
+    assert f'name = "wellman"\nversion = "{expected_version}"\nsource = {{ editable = "." }}' in lock
     ret = main(["--version"])
     assert ret == 0
     captured = capsys.readouterr()

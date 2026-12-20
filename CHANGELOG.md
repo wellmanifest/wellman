@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-20
+
+- Validate the alternate `.cache.json` declaration alongside a real `.cache` directory under the published `wellmanifest/cache` 0.2.0 contract at `7336398ba2c4ced7a28a4a21c48db1c51fc09aa6`, preserve existing data, and reject ambiguous or unsafe declaration locations.
+
 ## [0.26.0] - 2026-12-20
 
 - Register and validate `wellmanifest/cache` project `.cache` declarations and enforce new-project `requiredFiles` during `wellman check`, using the published `wellmanifest/cache` v0.1.0 schema at revision `39cddea96e386afeffa8049d01d072698dc75787`.

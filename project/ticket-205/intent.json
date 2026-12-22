@@ -1,0 +1,74 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-205",
+  "summary": "Check known causes of errors with benefit",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-205/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/benefit_check.py",
+    "tests/test_benefit_check.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "targetBranch": "main",
+    "acceptedBaseSha": "e4f12817e56c8b904e7c31c564d69c59442feaa3",
+    "outcome": "Wellman can translate benefit findings into standard findings.",
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "runtimeDependencies": [],
+    "nonGoals": [
+      "Calling the module from wellman check and declaring the dependency, which is integration work."
+    ],
+    "architecture": {
+      "status": "accepted",
+      "decision": "The benefit package owns the rules; Wellman imports it when present and only maps levels to severities.",
+      "components": [
+        {
+          "name": "benefit-adapter",
+          "paths": [
+            "src/wellman/benefit_check.py",
+            "tests/test_benefit_check.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "rollback": "Revert the commit; nothing calls the module yet.",
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      }
+    },
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_benefit_check.py",
+          "./project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "Tests cover each level, a clean project and missing evidence."
+      }
+    ]
+  }
+}

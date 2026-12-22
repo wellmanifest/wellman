@@ -858,6 +858,19 @@
         "execution authority",
         "verified runtime conformance"
       ]
+    },
+    {
+      "id": "wellmanifest/registry",
+      "owns": [
+        "declarative registry DSL specification and compiler contract",
+        "registry projection and SHA-256 sidecar schemas",
+        "TTL, secret-reference, and non-authority invariants for projections"
+      ],
+      "excludes": [
+        "execution authority or grants",
+        "inline secret values",
+        "product runtime stores and gateways"
+      ]
     }
   ]
 }

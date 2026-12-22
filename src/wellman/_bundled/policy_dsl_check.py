@@ -21,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SYMBOL = r"[A-Za-z_][A-Za-z0-9_.:/-]*"
 STABLE_ID = r"[A-Z][A-Z0-9_-]*"
 SCALAR_TYPES = {"STRING", "INTEGER", "NUMBER", "BOOLEAN", "URL", "PATH"}
+FIELD_TYPES = SCALAR_TYPES | {"LIST"}
+BLOCK_KINDS = ("SOURCE", "PROJECTION", "PROFILE", "DEFAULTS")
+V1_1_OPERATORS = {"STARTS_WITH", "ENDS_WITH", "GLOB", "SUBSET"}
+BUILTIN_FUNCTIONS = {"COUNT", "UNIQUE", "HAS_FIELDS", "ALL_HAVE", "LEN"}
 SAFE_CANDIDATE_OPCODES = {"REQUIRE", "ALLOW", "REPORT", "VALIDATE", "RECORD"}
 
 
@@ -103,7 +107,22 @@ def statements(source: str) -> list[Statement]:
             continue
         indented = raw[:1].isspace()
         block_keyword = line == "END" or line.startswith(
-            ("RULE ", "DO ", "FORBID ", "ASSERT ", "NEXT ", "STATE ", "STATES ", "TRANSITION ", "TEMPLATE ", "SCOPE ")
+            (
+                "RULE ",
+                "DO ",
+                "FORBID ",
+                "ASSERT ",
+                "NEXT ",
+                "STATE ",
+                "STATES ",
+                "TRANSITION ",
+                "TEMPLATE ",
+                "SCOPE ",
+                "SOURCE ",
+                "PROJECTION ",
+                "PROFILE ",
+                "DEFAULTS ",
+            )
         )
         if buffer and square == 0 and round_ == 0 and continuation and (not indented or block_keyword):
             emit()
@@ -139,7 +158,7 @@ def statements(source: str) -> list[Statement]:
     return result
 
 
-POLICY_SCHEMA_IDS = {"wellmanifest.policy/v1", "policy-sh@1"}
+POLICY_SCHEMA_IDS = {"wellmanifest.policy/v1", "wellmanifest.policy/v1.1", "policy-sh@1"}
 # Closed registry of independent record kinds that Markdown carriers may embed
 # in `dsl` fences next to a Policy DSL document. Extending it is a spec change.
 EMBEDDED_RECORD_STARTS = ("DECISION ",)
@@ -178,6 +197,10 @@ def extract_markdown(source: str) -> str:
         "TRANSITION ",
         "TEMPLATE ",
         "SCOPE ",
+        "SOURCE ",
+        "PROJECTION ",
+        "PROFILE ",
+        "DEFAULTS ",
         "ENV_FILE ",
         "VARIABLE ",
         "SECRET ",
@@ -193,8 +216,22 @@ def extract_markdown(source: str) -> str:
             continue  # illustrative placeholder metadata
         if re.fullmatch(r"DOCUMENT " + SYMBOL, first):
             schemas = {match.group(1) for line in significant if (match := schema_line.match(line))}
-            if schemas - POLICY_SCHEMA_IDS or header is not None:
-                continue  # independent embedded document
+            external_schemas = schemas - POLICY_SCHEMA_IDS
+            policy_schemas = schemas & POLICY_SCHEMA_IDS
+            if external_schemas and policy_schemas:
+                raise PolicyError(
+                    "POLICY-SYNTAX-001",
+                    "DOCUMENT fence mixes Policy DSL and external SCHEMA declarations",
+                    opened,
+                )
+            if external_schemas:
+                continue  # independent embedded non-policy document
+            if header is not None:
+                raise PolicyError(
+                    "POLICY-SYNTAX-001",
+                    "duplicate Policy DSL DOCUMENT fence in Markdown",
+                    opened,
+                )
             header = block
             continue
         if first.startswith(EMBEDDED_RECORD_STARTS):
@@ -224,7 +261,7 @@ def tokenize(text: str, line: int) -> list[Token]:
             raise PolicyError("POLICY-SYNTAX-001", f"unexpected token near {text[position:position + 16]!r}", line)
         kind = match.lastgroup or ""
         value = match.group(kind)
-        if kind == "SYMBOL" and value in {"AND", "OR", "NOT", "IN"}:
+        if kind == "SYMBOL" and value in {"AND", "OR", "NOT", "IN", "STARTS_WITH", "ENDS_WITH", "GLOB", "SUBSET"}:
             kind = "OP"
         result.append(Token(kind, value, line))
         position = match.end()
@@ -237,6 +274,10 @@ class ExpressionParser:
         "OR": 10,
         "AND": 20,
         "IN": 30,
+        "STARTS_WITH": 30,
+        "ENDS_WITH": 30,
+        "GLOB": 30,
+        "SUBSET": 30,
         "=": 40,
         "!=": 40,
         "<": 50,
@@ -297,6 +338,12 @@ class ExpressionParser:
             self.take()
             if current.value in {"TRUE", "FALSE", "true", "false"}:
                 return {"node": "literal", "value": current.value in {"TRUE", "true"}}
+            if current.value in {"NULL", "null"}:
+                return {"node": "null"}
+            if self.current.kind == "LPAREN":
+                if current.value not in BUILTIN_FUNCTIONS:
+                    raise PolicyError("POLICY-SYNTAX-001", f"unknown function call {current.value!r}", current.line)
+                return self.call(current.value, current.line)
             return {"node": "symbol", "name": current.value}
         if current.kind == "PLACEHOLDER":
             self.take()
@@ -306,6 +353,24 @@ class ExpressionParser:
         if current.kind == "LPAREN":
             return self.collection("RPAREN", "group")
         raise PolicyError("POLICY-SYNTAX-001", f"expected expression, found {current.value!r}", current.line)
+
+    def call(self, fn_name: str, line: int) -> dict[str, Any]:
+        self.take("LPAREN")
+        args: list[dict[str, Any]] = []
+        while self.current.kind != "RPAREN":
+            if self.current.kind == "EOF":
+                raise PolicyError("POLICY-SYNTAX-001", f"unterminated call to {fn_name}", self.current.line)
+            args.append(self.expression())
+            if self.current.kind == "COMMA":
+                self.take()
+                if self.current.kind == "RPAREN":
+                    raise PolicyError("POLICY-SYNTAX-001", f"trailing comma in call to {fn_name}", self.current.line)
+            elif self.current.kind != "RPAREN":
+                raise PolicyError("POLICY-SYNTAX-001", f"call arguments to {fn_name} require commas", self.current.line)
+        self.take("RPAREN")
+        if not 1 <= len(args) <= 8:
+            raise PolicyError("POLICY-SYNTAX-001", f"{fn_name} requires 1..8 arguments", line)
+        return {"node": "call", "function": fn_name, "args": args}
 
     def collection(self, closing: str, kind: str) -> dict[str, Any]:
         self.take()
@@ -463,7 +528,7 @@ class PolicyParser:
             raise PolicyError("POLICY-SYNTAX-001", f"expected {label}", item.line)
         return match
 
-    def parse(self) -> dict[str, Any]:
+    def parse(self, *, force_v1_1: bool = False) -> dict[str, Any]:
         name = self.required_match(r"DOCUMENT (" + SYMBOL + r")", "DOCUMENT").group(1)
         version = int(self.required_match(r"VERSION ([1-9][0-9]*)", "VERSION").group(1))
         language: str | None = None
@@ -491,6 +556,7 @@ class PolicyParser:
             "document": {"name": name, "version": version, "language": language, "mode": mode, "purpose": purpose, "policy": policy},
             "environment": [],
             "bindings": [],
+            "blocks": [],
             "rules": [],
             "assertions": [],
             "states": [],
@@ -500,6 +566,8 @@ class PolicyParser:
             text = self.current.text
             if text.startswith("ENV_FILE ") or text.startswith("VARIABLE ") or text.startswith("SECRET "):
                 result["environment"].append(self.parse_environment())
+            elif text.startswith(("SOURCE ", "PROJECTION ", "PROFILE ", "DEFAULTS ")):
+                result["blocks"].append(self.parse_block())
             elif text.startswith("RULE "):
                 result["rules"].append(self.parse_rule())
             elif text.startswith("STATE "):
@@ -521,16 +589,52 @@ class PolicyParser:
                 result["assertions"].append(parse_expression(item.text[7:], item.line))
             else:
                 result["bindings"].append(self.parse_binding())
+        uses_v1_1 = force_v1_1 or bool(result["blocks"]) or _ir_uses_v1_1(result)
+        if uses_v1_1:
+            result["schema"] = "wellmanifest.policy/ir/v1.1"
+            result["dialect"] = "wellmanifest.policy/v1.1"
+            result["language_version"] = "1.1"
+        else:
+            del result["blocks"]
         self.semantic_checks(result)
         validate_ir(result)
         return result
+
+    def parse_block(self) -> dict[str, Any]:
+        header = self.take()
+        match = re.fullmatch(r"(SOURCE|PROJECTION|PROFILE|DEFAULTS) (" + STABLE_ID + r")", header.text)
+        if not match:
+            raise PolicyError("POLICY-SYNTAX-001", "invalid declarative block header", header.line)
+        kind, block_id = match.group(1), match.group(2)
+        fields: list[dict[str, Any]] = []
+        seen_fields: set[str] = set()
+        field_re = re.compile(r"(" + SYMBOL + r")(?:\s+:\s+(\w+))?\s*=\s*(.+)")
+        while self.current is not None and self.current.text != "END":
+            item = self.take()
+            fmatch = field_re.fullmatch(item.text)
+            if not fmatch:
+                raise PolicyError("POLICY-SYNTAX-001", f"invalid field inside {kind} {block_id}", item.line)
+            field_name, raw_type, raw_expr = fmatch.group(1), fmatch.group(2), fmatch.group(3)
+            if raw_type is not None and raw_type not in FIELD_TYPES:
+                raise PolicyError("POLICY-SEMANTIC-001", f"unknown block field type {raw_type}", item.line)
+            if field_name in seen_fields:
+                raise PolicyError("POLICY-SEMANTIC-001", f"duplicate field {field_name} in {kind} {block_id}", item.line)
+            seen_fields.add(field_name)
+            fields.append({"name": field_name, "value_type": raw_type, "value": parse_expression(raw_expr, item.line)})
+        if self.current is None or self.current.text != "END":
+            line = self.current.line if self.current is not None else header.line
+            raise PolicyError("POLICY-SYNTAX-001", f"{kind} block requires closing END", line)
+        self.take()
+        if not fields:
+            raise PolicyError("POLICY-SEMANTIC-001", f"empty {kind} block {block_id}", header.line)
+        return {"kind": kind, "id": block_id, "fields": fields}
 
     def parse_environment(self) -> dict[str, Any]:
         item = self.take()
         match = re.fullmatch(r"ENV_FILE (\".*\") (OPTIONAL|REQUIRED)", item.text)
         if match:
             return {"kind": "env_file", "path": _quoted(match.group(1), item.line), "required": match.group(2) == "REQUIRED"}
-        match = re.fullmatch(r"VARIABLE (" + SYMBOL + r") TYPE (\w+) FROM ENV (REQUIRED|DEFAULT(?: .+)?)", item.text)
+        match = re.fullmatch(r"VARIABLE (" + SYMBOL + r") TYPE (\w+) FROM ENV (REQUIRED|DEFAULT .+)", item.text)
         if match:
             value_type, tail = match.group(2), match.group(3)
             if value_type not in SCALAR_TYPES:
@@ -734,10 +838,62 @@ class PolicyParser:
         binding_names = [item["name"] for item in ir["bindings"]]
         if len(binding_names) != len(set(binding_names)):
             raise PolicyError("POLICY-SEMANTIC-001", "duplicate binding")
+        block_keys = [(item["kind"], item["id"]) for item in ir.get("blocks", [])]
+        if len(block_keys) != len(set(block_keys)):
+            raise PolicyError("POLICY-SEMANTIC-001", "duplicate block identifier")
+        for rule in ir["rules"]:
+            for action in rule["actions"] + rule["forbidden"]:
+                extract_named_args(action)
 
 
-def parse(source: str) -> dict[str, Any]:
-    return PolicyParser(source).parse()
+def _node_uses_v1_1(node: Any) -> bool:
+    if isinstance(node, dict):
+        kind = node.get("node")
+        if isinstance(kind, str) and kind in {"null", "call"}:
+            return True
+        op = node.get("operator")
+        if kind == "binary" and isinstance(op, str) and op in V1_1_OPERATORS:
+            return True
+        return any(_node_uses_v1_1(value) for value in node.values())
+    if isinstance(node, list):
+        return any(_node_uses_v1_1(item) for item in node)
+    return False
+
+
+def _ir_uses_v1_1(ir: dict[str, Any]) -> bool:
+    return any(
+        _node_uses_v1_1(ir[section])
+        for section in ("bindings", "rules", "assertions", "transitions")
+    )
+
+
+def extract_named_args(action: dict[str, Any]) -> dict[str, Any]:
+    """Extract KEY = expr named arguments from a directive payload, rejecting duplicates."""
+    payload = action.get("payload")
+    if payload is None:
+        return {}
+    items = payload["items"] if payload.get("node") == "sequence" else [payload]
+    named: dict[str, Any] = {}
+    for item in items:
+        if (
+            isinstance(item, dict)
+            and item.get("node") == "binary"
+            and item.get("operator") == "="
+            and isinstance(item.get("left"), dict)
+            and item["left"].get("node") == "symbol"
+        ):
+            key = item["left"]["name"]
+            if re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+                if key in named:
+                    raise PolicyError("POLICY-SEMANTIC-001", f"duplicate named argument {key} in {action['opcode']}")
+                named[key] = item["right"]
+                continue
+        return {}
+    return named
+
+
+def parse(source: str, *, force_v1_1: bool = False) -> dict[str, Any]:
+    return PolicyParser(source).parse(force_v1_1=force_v1_1)
 
 
 def parse_markdown(source: str) -> dict[str, Any]:
@@ -753,13 +909,19 @@ def _keys(value: dict[str, Any], allowed: set[str], required: set[str], label: s
         raise PolicyError("POLICY-SEMANTIC-001", f"closed {label}: unknown={sorted(unknown)}, missing={sorted(missing)}")
 
 
-def validate_expression(value: Any) -> None:
+def validate_expression(value: Any, *, allow_v1_1: bool = False) -> None:
     if not isinstance(value, dict) or "node" not in value:
         raise PolicyError("POLICY-SEMANTIC-001", "expression must be a typed object")
     node = value["node"]
-    if node == "literal":
+    if not isinstance(node, str):
+        raise PolicyError("POLICY-SEMANTIC-001", "expression node must be a string")
+    if node == "null":
+        if not allow_v1_1:
+            raise PolicyError("POLICY-SEMANTIC-001", "null literal requires Policy IR v1.1")
+        _keys(value, {"node"}, {"node"}, "null")
+    elif node == "literal":
         _keys(value, {"node", "value"}, {"node", "value"}, "literal")
-        if isinstance(value["value"], (dict, list)) or value["value"] is None:
+        if not isinstance(value["value"], (bool, int, float, str)):
             raise PolicyError("POLICY-SEMANTIC-001", "invalid literal")
         if isinstance(value["value"], float) and not math.isfinite(value["value"]):
             raise PolicyError("POLICY-SEMANTIC-001", "literal number must be finite")
@@ -771,15 +933,29 @@ def validate_expression(value: Any) -> None:
             raise PolicyError("POLICY-SEMANTIC-001", "invalid symbol")
     elif node == "unary":
         _keys(value, {"node", "operator", "operand"}, {"node", "operator", "operand"}, "unary")
-        if value["operator"] not in {"NOT", "-"}:
+        if not isinstance(value["operator"], str) or value["operator"] not in {"NOT", "-"}:
             raise PolicyError("POLICY-SEMANTIC-001", "invalid unary operator")
-        validate_expression(value["operand"])
+        validate_expression(value["operand"], allow_v1_1=allow_v1_1)
     elif node == "binary":
         _keys(value, {"node", "operator", "left", "right"}, {"node", "operator", "left", "right"}, "binary")
-        if value["operator"] not in ExpressionParser.PRECEDENCE:
+        allowed_ops = set(ExpressionParser.PRECEDENCE) if allow_v1_1 else (set(ExpressionParser.PRECEDENCE) - V1_1_OPERATORS)
+        if not isinstance(value["operator"], str) or value["operator"] not in allowed_ops:
             raise PolicyError("POLICY-SEMANTIC-001", "invalid binary operator")
-        validate_expression(value["left"])
-        validate_expression(value["right"])
+        validate_expression(value["left"], allow_v1_1=allow_v1_1)
+        validate_expression(value["right"], allow_v1_1=allow_v1_1)
+    elif node == "call":
+        if not allow_v1_1:
+            raise PolicyError("POLICY-SEMANTIC-001", "call expression requires Policy IR v1.1")
+        _keys(value, {"node", "function", "args"}, {"node", "function", "args"}, "call")
+        if (
+            not isinstance(value["function"], str)
+            or value["function"] not in BUILTIN_FUNCTIONS
+            or not isinstance(value["args"], list)
+            or not (1 <= len(value["args"]) <= 8)
+        ):
+            raise PolicyError("POLICY-SEMANTIC-001", "invalid builtin function call")
+        for arg in value["args"]:
+            validate_expression(arg, allow_v1_1=allow_v1_1)
     elif node in {"list", "sequence"}:
         _keys(value, {"node", "items"}, {"node", "items"}, node)
         if (
@@ -789,7 +965,7 @@ def validate_expression(value: Any) -> None:
         ):
             raise PolicyError("POLICY-SEMANTIC-001", f"invalid {node}")
         for item in value["items"]:
-            validate_expression(item)
+            validate_expression(item, allow_v1_1=allow_v1_1)
     else:
         raise PolicyError("POLICY-SEMANTIC-001", f"unknown expression node {node!r}")
 
@@ -797,10 +973,16 @@ def validate_expression(value: Any) -> None:
 def validate_ir(ir: Any) -> None:
     if not isinstance(ir, dict):
         raise PolicyError("POLICY-SEMANTIC-001", "Policy IR must be an object")
-    root_keys = {"schema", "dialect", "language_version", "document", "environment", "bindings", "rules", "assertions", "states", "transitions"}
-    _keys(ir, root_keys, root_keys, "Policy IR")
-    if (ir["schema"], ir["dialect"], ir["language_version"]) != ("wellmanifest.policy/ir/v1", "wellmanifest.policy/v1", "1"):
+    identity = (ir.get("schema"), ir.get("dialect"), ir.get("language_version"))
+    if identity == ("wellmanifest.policy/ir/v1", "wellmanifest.policy/v1", "1"):
+        allow_v1_1 = False
+        root_keys = {"schema", "dialect", "language_version", "document", "environment", "bindings", "rules", "assertions", "states", "transitions"}
+    elif identity == ("wellmanifest.policy/ir/v1.1", "wellmanifest.policy/v1.1", "1.1"):
+        allow_v1_1 = True
+        root_keys = {"schema", "dialect", "language_version", "document", "environment", "bindings", "blocks", "rules", "assertions", "states", "transitions"}
+    else:
         raise PolicyError("POLICY-SEMANTIC-001", "incompatible Policy IR identity")
+    _keys(ir, root_keys, root_keys, "Policy IR")
     collection_limits = {
         "environment": 128,
         "bindings": 256,
@@ -809,6 +991,8 @@ def validate_ir(ir: Any) -> None:
         "states": 256,
         "transitions": 1024,
     }
+    if allow_v1_1:
+        collection_limits["blocks"] = 512
     for name, limit in collection_limits.items():
         if not isinstance(ir[name], list) or len(ir[name]) > limit:
             raise PolicyError("POLICY-SEMANTIC-001", f"invalid {name} collection")
@@ -823,7 +1007,7 @@ def validate_ir(ir: Any) -> None:
         not isinstance(document["language"], str) or not re.fullmatch(SYMBOL, document["language"])
     ):
         raise PolicyError("POLICY-SEMANTIC-001", "invalid document language")
-    if document["mode"] not in {"STRICT", "PROCEDURAL"}:
+    if not isinstance(document["mode"], str) or document["mode"] not in {"STRICT", "PROCEDURAL"}:
         raise PolicyError("POLICY-SEMANTIC-001", "invalid document mode")
     for name, limit in (("purpose", 1000), ("policy", 320)):
         if document[name] is not None and (not isinstance(document[name], str) or len(document[name]) > limit):
@@ -863,23 +1047,49 @@ def validate_ir(ir: Any) -> None:
         _keys(binding, {"name", "operator", "value"}, {"name", "operator", "value"}, "binding")
         if not isinstance(binding["name"], str) or not re.fullmatch(SYMBOL, binding["name"]):
             raise PolicyError("POLICY-SEMANTIC-001", "invalid binding name")
-        if binding["operator"] not in {"=", "IN"}:
+        if not isinstance(binding["operator"], str) or binding["operator"] not in {"=", "IN"}:
             raise PolicyError("POLICY-SEMANTIC-001", "invalid binding operator")
-        validate_expression(binding["value"])
+        validate_expression(binding["value"], allow_v1_1=allow_v1_1)
     binding_names = [binding["name"] for binding in ir["bindings"]]
     if len(binding_names) != len(set(binding_names)):
         raise PolicyError("POLICY-SEMANTIC-001", "duplicate binding")
+    if allow_v1_1:
+        block_keys: list[tuple[str, str]] = []
+        for block in ir["blocks"]:
+            _keys(block, {"kind", "id", "fields"}, {"kind", "id", "fields"}, "block")
+            if not isinstance(block["kind"], str) or block["kind"] not in BLOCK_KINDS:
+                raise PolicyError("POLICY-SEMANTIC-001", "invalid block kind")
+            if not isinstance(block["id"], str) or not re.fullmatch(STABLE_ID, block["id"]):
+                raise PolicyError("POLICY-SEMANTIC-001", "invalid block identifier")
+            if not isinstance(block["fields"], list) or not (1 <= len(block["fields"]) <= 128):
+                raise PolicyError("POLICY-SEMANTIC-001", "invalid block fields")
+            seen_fields: set[str] = set()
+            for field in block["fields"]:
+                _keys(field, {"name", "value_type", "value"}, {"name", "value_type", "value"}, "block field")
+                if not isinstance(field["name"], str) or not re.fullmatch(SYMBOL, field["name"]):
+                    raise PolicyError("POLICY-SEMANTIC-001", "invalid block field name")
+                if field["name"] in seen_fields:
+                    raise PolicyError("POLICY-SEMANTIC-001", "duplicate block field")
+                seen_fields.add(field["name"])
+                if field["value_type"] is not None and (
+                    not isinstance(field["value_type"], str) or field["value_type"] not in FIELD_TYPES
+                ):
+                    raise PolicyError("POLICY-SEMANTIC-001", "invalid block field type")
+                validate_expression(field["value"], allow_v1_1=True)
+            block_keys.append((block["kind"], block["id"]))
+        if len(block_keys) != len(set(block_keys)):
+            raise PolicyError("POLICY-SEMANTIC-001", "duplicate block identifier")
     for rule in ir["rules"]:
         rule_keys = {"id", "type", "condition", "actions", "forbidden", "assertions", "next"}
         _keys(rule, rule_keys, rule_keys, "rule")
         if not isinstance(rule["id"], str) or not re.fullmatch(STABLE_ID, rule["id"]):
             raise PolicyError("POLICY-SEMANTIC-001", "invalid rule identifier")
-        if rule["type"] not in {"REQUIRED", "FORBIDDEN"}:
+        if not isinstance(rule["type"], str) or rule["type"] not in {"REQUIRED", "FORBIDDEN"}:
             raise PolicyError("POLICY-SEMANTIC-001", "invalid rule type")
         for name, limit in (("actions", 128), ("forbidden", 128), ("assertions", 128), ("next", 32)):
             if not isinstance(rule[name], list) or len(rule[name]) > limit:
                 raise PolicyError("POLICY-SEMANTIC-001", f"invalid rule {name}")
-        validate_expression(rule["condition"])
+        validate_expression(rule["condition"], allow_v1_1=allow_v1_1)
         for action in rule["actions"] + rule["forbidden"]:
             _keys(action, {"kind", "opcode", "payload", "guard"}, {"kind", "opcode", "payload", "guard"}, "action")
             if (
@@ -890,21 +1100,21 @@ def validate_ir(ir: Any) -> None:
             ):
                 raise PolicyError("POLICY-SEMANTIC-001", "invalid action identity")
             if action["payload"] is not None:
-                validate_expression(action["payload"])
+                validate_expression(action["payload"], allow_v1_1=allow_v1_1)
             if action["guard"] is not None:
-                validate_expression(action["guard"])
+                validate_expression(action["guard"], allow_v1_1=allow_v1_1)
         for assertion in rule["assertions"]:
-            validate_expression(assertion)
+            validate_expression(assertion, allow_v1_1=allow_v1_1)
         for target in rule["next"]:
             _keys(target, {"target", "condition"}, {"target", "condition"}, "next target")
             if not isinstance(target["target"], str) or not re.fullmatch(SYMBOL, target["target"]):
                 raise PolicyError("POLICY-SEMANTIC-001", "invalid NEXT target")
             if target["condition"] is not None:
-                validate_expression(target["condition"])
+                validate_expression(target["condition"], allow_v1_1=allow_v1_1)
     if len({rule["id"] for rule in ir["rules"]}) != len(ir["rules"]):
         raise PolicyError("POLICY-SEMANTIC-001", "duplicate rule identifier")
     for assertion in ir["assertions"]:
-        validate_expression(assertion)
+        validate_expression(assertion, allow_v1_1=allow_v1_1)
     if any(not isinstance(state, str) or not re.fullmatch(SYMBOL, state) for state in ir["states"]):
         raise PolicyError("POLICY-SEMANTIC-001", "invalid state")
     if len(set(ir["states"])) != len(ir["states"]):
@@ -922,7 +1132,7 @@ def validate_ir(ir: Any) -> None:
         if transition["from"] not in states or transition["to"] not in states:
             raise PolicyError("POLICY-SEMANTIC-001", "transition references undeclared state")
         if transition["condition"] is not None:
-            validate_expression(transition["condition"])
+            validate_expression(transition["condition"], allow_v1_1=allow_v1_1)
         transition_edges.append((transition["from"], transition["to"]))
     if len(transition_edges) != len(set(transition_edges)):
         raise PolicyError("POLICY-SEMANTIC-001", "duplicate transition")
@@ -931,7 +1141,7 @@ def validate_ir(ir: Any) -> None:
 def _validate_environment_name_type(environment: dict[str, Any]) -> None:
     if not isinstance(environment["name"], str) or not re.fullmatch(SYMBOL, environment["name"]):
         raise PolicyError("POLICY-SEMANTIC-001", "invalid environment name")
-    if environment["value_type"] not in SCALAR_TYPES:
+    if not isinstance(environment["value_type"], str) or environment["value_type"] not in SCALAR_TYPES:
         raise PolicyError("POLICY-SEMANTIC-001", "invalid environment scalar type")
 
 
@@ -1104,9 +1314,12 @@ def self_test() -> None:
     assert "text" not in json.dumps(ir, sort_keys=True)
     schema = json.loads((ROOT / "schemas/policy-ir.schema.json").read_text(encoding="utf-8"))
     assert schema_is_closed(schema)
-    grammar = (ROOT / "spec/policy-dsl-candidate.v1.gbnf").read_text(encoding="utf-8")
-    for forbidden in ('\"EXECUTE\"', '\"RUN\"', '\"approval_evidence\":', '\"execution_envelope\":', '\"credentials\":'):
-        assert forbidden not in grammar
+    schema_v1_1 = json.loads((ROOT / "schemas/policy-ir.v1_1.schema.json").read_text(encoding="utf-8"))
+    assert schema_is_closed(schema_v1_1)
+    for gbnf_name in ("spec/policy-dsl-candidate.v1.gbnf", "spec/policy-dsl-registry-candidate.v1.gbnf"):
+        grammar = (ROOT / gbnf_name).read_text(encoding="utf-8")
+        for forbidden in ('"EXECUTE"', '"RUN"', '"approval_evidence":', '"execution_envelope":', '"credentials":'):
+            assert forbidden not in grammar
     try:
         parse(invalid_path.read_text(encoding="utf-8"))
     except PolicyError as error:
@@ -1159,7 +1372,12 @@ def main(argv: Iterable[str] | None = None) -> int:
             ir = parse(args.path.read_text(encoding="utf-8"))
             if args.command == "ir":
                 if args.check_schema:
-                    schema = json.loads((ROOT / "schemas/policy-ir.schema.json").read_text(encoding="utf-8"))
+                    schema_rel = (
+                        "schemas/policy-ir.v1_1.schema.json"
+                        if ir["language_version"] == "1.1"
+                        else "schemas/policy-ir.schema.json"
+                    )
+                    schema = json.loads((ROOT / schema_rel).read_text(encoding="utf-8"))
                     if not schema_is_closed(schema):
                         raise PolicyError("POLICY-SEMANTIC-001", "Policy IR Schema is not closed")
                     validate_ir(ir)

@@ -1,0 +1,73 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-215",
+  "summary": "Refresh compatible minor/patch uv.lock dependencies (PLF-29720)",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-215/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "0bdce2e217724c5a74c674236c28be4127eb6af3",
+    "targetBranch": "main",
+    "outcome": "Refresh compatible minor/patch locked packages in uv.lock (aiohttp 3.14.5, anyio 4.16.0, certifi 2026.11.20, pytest 9.2.0, pyyaml 6.0.5) without taking major bumps (PLF-29720).",
+    "nonGoals": [
+      "Editing pyproject.toml, source code, or major version upgrades (anthropic 2.x, cryptography 51.x)",
+      "Merging or approving pull requests without independent Validator review"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 15,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 2,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Advance compatible non-major dependency pins in uv.lock only; no runtime source, API, or schema changes.",
+      "components": [
+        {
+          "name": "python-lockfile",
+          "paths": [
+            "uv.lock"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the ticket-215 merge commit on main to restore 0bdce2e217724c5a74c674236c28be4127eb6af3."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "./project/governance-check.sh",
+          "WELLMANIFEST_BASE_SHA=0bdce2e217724c5a74c674236c28be4127eb6af3 PYTHONPATH=.:src PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q"
+        ],
+        "evidence": "project/ticket-215/README.md"
+      }
+    ]
+  }
+}

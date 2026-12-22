@@ -596,6 +596,19 @@ wheels = [
 ]
 
 [[package]]
+name = "benefit"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/39/4b/b5e6e7f3fc316855bc94d8b65de1d5052717cb983bbe52ce5afe101b739a/benefit-0.2.0.tar.gz", hash = "sha256:a559071452668a6f5d380cd1ef802ca38cb9d2404fb9ab484d1e4b4945e37647", size = 31083, upload-time = "2026-12-22T11:30:03.029Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/46/fb/098a60c23fabef5c9ea38a808a5576e9903ddb391457f4feceeea9bd048f/benefit-0.2.0-py3-none-any.whl", hash = "sha256:b842adc2c4ec735cf94dc87237a52fa2b0ec23fda87dbea11ff0282619699746", size = 27638, upload-time = "2026-12-22T11:30:01.899Z" },
+]
+
+[[package]]
 name = "bleach"
 version = "6.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -7533,9 +7546,10 @@ wheels = [
 
 [[package]]
 name = "wellman"
-version = "0.27.0"
+version = "0.28.0"
 source = { editable = "." }
 dependencies = [
+    { name = "benefit", marker = "python_full_version >= '3.11'" },
     { name = "jsonschema", version = "4.25.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
     { name = "jsonschema", version = "4.26.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "pyyaml" },
@@ -7565,6 +7579,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "benefit", marker = "python_full_version >= '3.11'", specifier = ">=0.2.0,<0.3" },
     { name = "code2llm", marker = "python_full_version >= '3.10' and extra == 'analysis'", specifier = ">=0.5.186" },
     { name = "costs", marker = "python_full_version >= '3.9' and extra == 'dev'", specifier = ">=0.2.1" },
     { name = "goal", marker = "python_full_version >= '3.12' and extra == 'dev'", specifier = ">=2.2.11" },

@@ -250,6 +250,10 @@ def cmd_check(args: argparse.Namespace) -> int:
                 code="DOCS-DELIVERY-001", message=json.dumps(delivery),
                 remediation="Prepare and complete the explicit document in its owning checkout.",
             ))
+    if not args.standard and admission is None:
+        from wellman.benefit_check import check_known_causes
+        # Host evidence stays out of run_all(), whose result CI must be able to repeat.
+        findings.extend(check_known_causes(root))
     errors = [f for f in findings if f.severity == "ERROR"]
     warnings = [f for f in findings if f.severity == "WARNING"]
 
@@ -276,7 +280,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 0
 
     for f in findings:
-        color_prefix = "❌" if f.severity == "ERROR" else "⚠️ "
+        color_prefix = {"ERROR": "❌", "INFO": "ℹ️ "}.get(f.severity, "⚠️ ")
         print(f"{color_prefix} {f}")
         if f.remediation:
             print(f"   Remediation: {f.remediation}")

@@ -829,6 +829,31 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
         schemas=["schemas/plesk-operation.v1.json", "schemas/plesk-project.v1.json"],
         docs_url="https://github.com/wellmanifest/plesk",
     ),
+    "wellmanifest/registry": StandardPack(
+        id="wellmanifest/registry",
+        name="Declarative Registry DSL Standard",
+        owner="wellmanifest/registry",
+        description="Normative domain pack for declarative registry generation via Policy DSL v1.1 across URI functions, connectors, SOA services, and POA processes with SHA-256 sidecar drift checks",
+        minimum_level="S1",
+        execution_model="local-conformance",
+        owns=[
+            "declarative registry DSL specification and compiler contract",
+            "registry projection and SHA-256 sidecar schemas",
+            "TTL, secret-reference, and non-authority invariants for projections",
+        ],
+        excludes=[
+            "execution authority or grants",
+            "inline secret values",
+            "product runtime stores and gateways",
+        ],
+        requires=["wellmanifest/dsl", "wellmanifest/policy-dsl", "wellmanifest/new-project"],
+        schemas=[
+            "schemas/registry-spec.schema.json",
+            "schemas/registry-projection.schema.json",
+            "schemas/registry-sidecar.schema.json",
+        ],
+        docs_url="https://github.com/wellmanifest/registry",
+    ),
 }
 
 # Standard profiles grouping multiple standard packs
@@ -969,6 +994,7 @@ def get_standard(standard_id: str) -> Optional[StandardPack]:
         "uribench": "wellmanifest/uribench",
         "live": "wellmanifest/live",
         "plesk": "wellmanifest/plesk",
+        "registry": "wellmanifest/registry",
     }
     normalized = aliases.get(standard_id, standard_id)
     return STANDARDS_CATALOG.get(normalized)

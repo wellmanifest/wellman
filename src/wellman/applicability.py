@@ -59,6 +59,7 @@ CAPABILITIES = {
     'uribench':'quality:continuous-benchmark',
     'live':'quality:diagnostic-catalog',
     'plesk':'infra:plesk-operations',
+    'registry':'contract:registry-dsl',
 }
 RULES = {identifier:{'scope':'repository' if identifier in BASELINE else 'component',
     'applies_when':{'all':[{'feature':'repository:git' if identifier in BASELINE else CAPABILITIES[identifier.split('/')[1]],'is':'present'}],'any':[]},

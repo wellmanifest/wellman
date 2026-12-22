@@ -21,13 +21,13 @@ QUEUE = "wellman-ssot-review"
 TOOL = "wellman.ssot-analysis"
 
 
-_SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127")
+_SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127", "0.1.129")
 
 
 def export_ssot_backlog(observation, declarations, project, *, context):
     """Return a local export receipt, preserving terminal and owned tickets.
 
-    Requires optional Planfile 0.1.126 or 0.1.127. Live source/index/adoption and all saved
+    Requires optional Planfile 0.1.126, 0.1.127 or 0.1.129. Live source/index/adoption and all saved
     artifact hashes are verified before and after waiting for its mutation lock.
     Stable keys bind repository/component identities and domain contract/finding,
     while refreshed analysis digests stay in source.context. No source mutation,
@@ -81,7 +81,7 @@ def export_ssot_backlog(observation, declarations, project, *, context):
 
         if getattr(planfile, "__version__", None) not in _SUPPORTED_PLANFILE_VERSIONS:
             raise ContractError(
-                "Unsupported Planfile adapter version; expected one of 0.1.126, 0.1.127"
+                f"Unsupported Planfile adapter version; expected one of {', '.join(_SUPPORTED_PLANFILE_VERSIONS)}"
             )
         from planfile.core.models import Ticket
         from planfile.core.store import Store

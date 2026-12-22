@@ -284,13 +284,13 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
     ),
     "wellmanifest/poa": StandardPack(
         id="wellmanifest/poa",
-        name="Plan of Action Contract",
+        name="Process-Oriented Architecture",
         owner="wellmanifest/poa",
-        description="Plan of action execution contracts, step-by-step verifiable action plans",
+        description="Process-Oriented Architecture (POA) contracts: typed, addressable, auditable processes separating planning, authority, and verified execution",
         minimum_level="S5",
         execution_model="runtime-conformance",
-        owns=["plan of action contract"],
-        schemas=[],
+        owns=["process-oriented architecture contract"],
+        schemas=["poa-process.schema.v1.json"],
         docs_url="https://github.com/wellmanifest/poa",
     ),
     "wellmanifest/dsl": StandardPack(

@@ -1029,8 +1029,38 @@ def check_nl_api_llm(root: Path) -> List[Finding]:
     return findings
 
 
+def classify_poa_contract(doc: Dict[str, Any]) -> Dict[str, str]:
+    """Classify a POA document without conflating static checks with runtime proof."""
+    schema = doc.get("schema")
+    if schema == "poa.process/v1":
+        return {
+            "variant": "canonical",
+            "schema": "poa.process/v1",
+            "scope": "canonical-contract-static",
+            "runtime_evidence": "not-verified",
+        }
+    if schema == "wellmanifest.poa/v1":
+        return {
+            "variant": "legacy",
+            "schema": "wellmanifest.poa/v1",
+            "scope": "legacy-static-only",
+            "runtime_evidence": "not-verified",
+        }
+    return {
+        "variant": "invalid",
+        "schema": schema if isinstance(schema, str) else "",
+        "scope": "unrecognized",
+        "runtime_evidence": "not-verified",
+    }
+
+
 def check_poa(root: Path) -> List[Finding]:
-    """Validate wellmanifest/poa deterministic plan-of-action process contracts."""
+    """Validate wellmanifest/poa Process-Oriented Architecture contracts.
+
+    Distinguishes canonical ``poa.process/v1`` contract validation from legacy
+    static ``wellmanifest.poa/v1`` compatibility checks. Neither check proves
+    deployed runtime execution or authorization evidence.
+    """
     candidates = _discover_candidates(root, (
         "standard/poa-process.json",
         ".governance/poa.json",
@@ -1040,9 +1070,16 @@ def check_poa(root: Path) -> List[Finding]:
     if not candidates:
         return [_err(
             "GOV-POA-MISSING",
-            "Repository requires wellmanifest/poa but no poa-process.json or .governance/poa.json was found.",
+            (
+                "Repository requires wellmanifest/poa (Process-Oriented Architecture) "
+                "but no poa-process.json or .governance/poa.json was found."
+            ),
             ".governance/poa.json",
-            "Provide poa-process.json with acyclic deterministic action steps.",
+            (
+                "Provide a canonical poa.process/v1 process contract "
+                "(or legacy static wellmanifest.poa/v1 action list); static checks "
+                "do not verify deployed runtime evidence."
+            ),
         )]
 
     findings: List[Finding] = []
@@ -1050,24 +1087,39 @@ def check_poa(root: Path) -> List[Finding]:
         rel = _rel(root, path)
         doc, load_err = _load_unique_json(
             root, path, "GOV-POA-INVALID",
-            "Provide a valid POA process JSON object.",
+            "Provide a valid Process-Oriented Architecture (poa.process/v1) JSON object.",
         )
         if load_err is not None or doc is None:
             findings.append(load_err)  # type: ignore[arg-type]
             continue
-        canonical = doc.get("schema") == "poa.process/v1"
+        classification = classify_poa_contract(doc)
+        canonical = classification["variant"] == "canonical"
         if canonical:
             error = canonical_process_error(doc)
             if error:
-                findings.append(_err("GOV-POA-INVALID", error, rel,
-                                     "Use the canonical POA process contract. For legacy action lists, declare wellmanifest.poa/v1."))
+                findings.append(_err(
+                    "GOV-POA-INVALID",
+                    f"{error} (canonical poa.process/v1 static check; runtime evidence not verified)",
+                    rel,
+                    "Use the canonical poa.process/v1 Process-Oriented Architecture contract. For legacy static action lists, declare wellmanifest.poa/v1.",
+                ))
                 continue
-        elif doc.get("schema") == "wellmanifest.poa/v1":
+        elif classification["variant"] == "legacy":
             proc_id = doc.get("process_id") or doc.get("id")
             if not isinstance(proc_id, str) or not proc_id.strip():
-                findings.append(_err("GOV-POA-INVALID", f"{rel} must declare non-empty 'process_id' or 'id'.", rel, "Set process_id."))
+                findings.append(_err(
+                    "GOV-POA-INVALID",
+                    f"{rel} (legacy static wellmanifest.poa/v1) must declare non-empty 'process_id' or 'id'; runtime evidence not verified.",
+                    rel,
+                    "Set process_id or migrate to canonical poa.process/v1.",
+                ))
         else:
-            findings.append(_err("GOV-POA-INVALID", f"{rel} must declare schema 'poa.process/v1' or 'wellmanifest.poa/v1'.", rel, "Set the POA schema."))
+            findings.append(_err(
+                "GOV-POA-INVALID",
+                f"{rel} must declare canonical schema 'poa.process/v1' or legacy static compatibility schema 'wellmanifest.poa/v1'.",
+                rel,
+                "Set the Process-Oriented Architecture schema.",
+            ))
             continue
         steps = doc.get("steps")
         if not isinstance(steps, list) or not steps:

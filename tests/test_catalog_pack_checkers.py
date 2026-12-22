@@ -578,9 +578,53 @@ def test_canonical_poa_does_not_fall_back_to_legacy_aliases(tmp_path, canonical_
     path = tmp_path / "poa-process.json"
     canonical_poa["process_id"] = "old-id"
     _write_json(path, canonical_poa)
-    assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")] == ["GOV-POA-INVALID"]
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")
+    assert [f.code for f in findings] == ["GOV-POA-INVALID"]
+    assert "canonical poa.process/v1" in findings[0].message
+    assert "runtime evidence not verified" in findings[0].message
     _write_json(path, {"schema": "poa.process/v1", "id": "old", "steps": [{"id": "a", "action": "read"}]})
     assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")] == ["GOV-POA-INVALID"]
+
+
+def test_poa_catalog_and_classification_match_process_oriented_architecture(tmp_path, canonical_poa):
+    from wellman.catalog_pack_checkers import classify_poa_contract
+    from wellman.registry import STANDARDS_CATALOG
+
+    pack = STANDARDS_CATALOG["wellmanifest/poa"]
+    assert pack.name == "Process-Oriented Architecture"
+    assert pack.owns == ["process-oriented architecture contract"]
+    assert "poa-process.schema.v1.json" in pack.schemas
+    assert "plan of action" not in pack.description.lower()
+
+    assert classify_poa_contract(canonical_poa) == {
+        "variant": "canonical",
+        "schema": "poa.process/v1",
+        "scope": "canonical-contract-static",
+        "runtime_evidence": "not-verified",
+    }
+    assert classify_poa_contract({"schema": "wellmanifest.poa/v1", "process_id": "legacy"}) == {
+        "variant": "legacy",
+        "schema": "wellmanifest.poa/v1",
+        "scope": "legacy-static-only",
+        "runtime_evidence": "not-verified",
+    }
+    assert classify_poa_contract({"schema": "unknown/v1"})["variant"] == "invalid"
+
+    missing = ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")
+    assert [f.code for f in missing] == ["GOV-POA-MISSING"]
+    assert "Process-Oriented Architecture" in missing[0].message
+
+    _write_json(tmp_path / "poa.json", {"schema": "wellmanifest.poa/v1", "steps": [{"id": "a", "action": "read"}]})
+    legacy_invalid = ConformanceRunner(tmp_path).run_standard("wellmanifest/poa")
+    assert [f.code for f in legacy_invalid] == ["GOV-POA-INVALID"]
+    assert "legacy static wellmanifest.poa/v1" in legacy_invalid[0].message
+    assert "runtime evidence not verified" in legacy_invalid[0].message
+
+    schema_packs = json.loads(
+        (Path(__file__).resolve().parents[1] / "src/wellman/schemas/standard-packs.json").read_text(encoding="utf-8")
+    )
+    poa_entry = next(entry for entry in schema_packs["packs"] if entry["id"] == "wellmanifest/poa")
+    assert poa_entry["owns"] == ["process-oriented architecture contract"]
 
 
 @pytest.mark.parametrize("case", [

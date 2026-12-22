@@ -103,3 +103,62 @@ def test_an_unreadable_integration_document_is_reported(tmp_path, monkeypatch):
     findings = check_planfile_github_sync(tmp_path)
     assert [finding.code for finding in findings] == [BINDING_CODE]
     assert "github.planfile.yaml" in findings[0].path
+
+
+def test_pyproject_declares_ungated_pyyaml_runtime_dependency():
+    """Regression guard for #166: wheels must declare PyYAML unconditionally."""
+    import re
+    import sys
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    text = pyproject.read_text(encoding="utf-8")
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        deps = tomllib.loads(text)["project"]["dependencies"]
+    else:
+        match = re.search(r"(?ms)^\[project\].*?^dependencies\s*=\s*\[(.*?)\]", text)
+        assert match is not None, "pyproject.toml missing [project].dependencies"
+        deps = re.findall(r'["\']([^"\']+)["\']', match.group(1))
+
+    pyyaml_deps = [dep for dep in deps if re.match(r"^\s*pyyaml(?:\s|[<>=!~;\[]|$)", dep, re.IGNORECASE)]
+    assert pyyaml_deps, f"PyYAML must be declared in [project].dependencies; got {deps!r}"
+    assert all(";" not in dep for dep in pyyaml_deps), (
+        f"PyYAML runtime dependency must not be gated by markers: {pyyaml_deps!r}"
+    )
+
+
+def test_sync_check_parses_yaml_without_unavailable_error(tmp_path, monkeypatch):
+    """Regression guard for #166: YAML inspection must succeed with declared metadata."""
+    import importlib.metadata
+    import re
+    import sys
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    text = pyproject.read_text(encoding="utf-8")
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        expected_version = tomllib.loads(text)["project"]["version"]
+    else:
+        match = re.search(r'(?ms)^\[project\].*?^version\s*=\s*["\']([^"\']+)["\']', text)
+        expected_version = match.group(1) if match else None
+
+    try:
+        dist = importlib.metadata.distribution("wellman")
+    except importlib.metadata.PackageNotFoundError:
+        dist = None
+    if dist is not None and expected_version is not None and dist.version == expected_version:
+        runtime_requires = [req for req in (dist.requires or []) if "extra ==" not in req]
+        assert any(re.match(r"^\s*pyyaml(?:\s|[<>=!~;\[]|$)", req, re.IGNORECASE) for req in runtime_requires), (
+            f"installed wellman {dist.version} metadata omits PyYAML: {runtime_requires!r}"
+        )
+
+    monkeypatch.setattr("wellman.planfile_sync_check.origin_slug", lambda root: "owner/repo")
+    _planfile_store(
+        tmp_path,
+        "integrations:\n  github:\n    repo: owner/repo\n    sync:\n      enqueue_on_done: true\n",
+    )
+    findings = check_planfile_github_sync(tmp_path)
+    assert findings == []
+    assert all("PyYAML is unavailable" not in f.message for f in findings)

@@ -888,29 +888,10 @@ class ConformanceRunner:
         return findings
 
     def check_mcp(self) -> List[Finding]:
-        """Validate wellmanifest/mcp URI operation contract when present."""
-        findings: List[Finding] = []
-        mcp_candidates = (
-            list(self.root.glob("**/mcp_server.py"))
-            + list(self.root.glob("**/mcp.py"))
-            + list(self.root.glob("src/**/mcp*.py"))
-        )
-        source_candidates = [
-            p for p in mcp_candidates
-            if p.is_file()
-            and ".worktrees" not in p.relative_to(self.root).parts
-            and ".venv" not in p.relative_to(self.root).parts
-            and "tests" not in p.relative_to(self.root).parts
-        ]
-        if not source_candidates:
-            return [Finding(
-                code="GOV-MCP-MISSING",
-                message="Repository requires wellmanifest/mcp but no MCP server module (*mcp*.py) was found.",
-                severity="ERROR",
-                path=str(self.root),
-                remediation="Implement an MCP server module exposing registry_search/task_plan/task_execute or MCP tools.",
-            )]
-        return findings
+        """Validate wellmanifest/mcp contracts and URI operation module presence."""
+        from wellman.mcp_pack_checker import check_mcp_pack
+
+        return check_mcp_pack(self.root)
 
     def check_dockuri(self) -> List[Finding]:
         """Validate wellmanifest/dockuri manifest and cross-manifest URI parity (dockuri.json vs dockuri.yaml vs uriprocess.json)."""

@@ -70,7 +70,7 @@ own verified evidence before production use or publication.
 | `wellmanifest/deployment` | Deployment Specifications & Topologies | S5 | Runtime |
 | `wellmanifest/llm` | LLM Policy Boundary & Profile Envelopes | S3 | Protected |
 | `wellmanifest/logs` | Structured Log Contract & Diagnostic Events | S3 | Protected |
-| `wellmanifest/poa` | Plan of Action Execution Contracts | S5 | Runtime |
+| `wellmanifest/poa` | Process-Oriented Architecture Contracts | S5 | Runtime |
 | `wellmanifest/skills` | Agent Skill Execution & Tool Interfaces | S3 | Protected |
 | `wellmanifest/account-runtime` | Multi-Tenant Account & Service Access | S4 | Runtime |
 | `wellmanifest/saas-lifecycle` | SaaS Adapter Profiles & Subscriptions | S4 | Runtime |

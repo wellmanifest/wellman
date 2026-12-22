@@ -1,0 +1,94 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-212",
+  "summary": "Fix cotutorial worktree-retire flags for prune_merged_worktrees",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "regression"
+  },
+  "allowedPaths": [
+    "project/ticket-212/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/cotutorial.py",
+    "tests/test_cotutorial.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "2cb4438f1d2945885addd156b561733bca4aee99",
+    "targetBranch": "main",
+    "outcome": "Align cotutorial worktree-retire prune-worktree step with prune_merged_worktrees.py CLI flags",
+    "nonGoals": [
+      "No changes to prune_merged_worktrees.py, cli.py, or other runbooks."
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Replace unsupported --root/--ticket/--apply arguments in _build_worktree_retire with --repo/--target-branch/--dry-run/--json matching prune_merged_worktrees.py.",
+      "components": [
+        {
+          "name": "application",
+          "paths": [
+            "src/wellman/cotutorial.py",
+            "tests/test_cotutorial.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Restore accepted base 2cb4438f1d2945885addd156b561733bca4aee99; revert pull request if verification fails."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests/test_cotutorial.py"
+        ],
+        "evidence": "Both preview and apply worktree-retire commands verified."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests/test_cotutorial.py"
+        ],
+        "evidence": "Flag assertions verify absence of --root/--ticket/--apply on prune_merged_worktrees.py."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m wellman cotutorial run worktree-retire --root . --ticket ticket-210 --json"
+        ],
+        "evidence": "Preview runbook executes end-to-end through CoTutorial with verified receipt."
+      },
+      {
+        "criterion": "AC-04",
+        "commands": [
+          "bash ./project/governance-check.sh"
+        ],
+        "evidence": "GOV-PASS with 0 errors and 0 warnings."
+      }
+    ]
+  }
+}

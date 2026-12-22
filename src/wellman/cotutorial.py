@@ -175,13 +175,16 @@ def _make_step(
     cmd: str,
     depends_on: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
+    probe: Optional[Dict[str, Any]] = (
+        {"type": "shell", "command": cmd} if kind == "read" else None
+    )
     return {
         "id": step_id,
         "title": title,
         "actor": "machine",
         "kind": kind,
         "depends_on": list(depends_on or []),
-        "probe": None,
+        "probe": probe,
         "bang_links": [],
         "bang_commands": [],
         "boundary_code": None,
@@ -219,10 +222,11 @@ def _build_worktree_retire(
     release_script = shlex.quote(str(_resolve_gov_helper(root, "terminal_lease_release.py")))
     prune_script = shlex.quote(str(_resolve_gov_helper(root, "prune_merged_worktrees.py")))
     apply_flag = " --apply" if apply else ""
+    prune_dry_run = "" if apply else " --dry-run"
     step_kind = "write" if apply else "read"
 
     settle_cmd = f"python3 {release_script} --root {root_q} --settle-verified --ticket {ticket_q}{apply_flag}"
-    prune_cmd = f"python3 {prune_script} --root {root_q} --ticket {ticket_q}{apply_flag}"
+    prune_cmd = f"python3 {prune_script} --repo {root_q} --target-branch main{prune_dry_run} --json"
 
     return {
         "schema": TUTORIAL_SCHEMA,
@@ -519,9 +523,9 @@ def _read_receipt(receipt_path: Path) -> Dict[str, Any]:
         return {"verified": False, "status": None, "run_id": None, "plan_hash": None}
     return {
         "verified": True,
-        "status": data.get("status"),
-        "run_id": data.get("run_id"),
-        "plan_hash": data.get("plan_hash"),
+        "status": data.get("overallStatus") or data.get("status"),
+        "run_id": data.get("runId") or data.get("run_id"),
+        "plan_hash": data.get("planSha256") or data.get("plan_hash"),
     }
 
 

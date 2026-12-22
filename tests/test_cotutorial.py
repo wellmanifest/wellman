@@ -25,9 +25,9 @@ def _write_fake_cotutorial(tmp_path: Path, exit_code: int = 0) -> Path:
         "    out.parent.mkdir(parents=True, exist_ok=True)\n"
         "    out.write_text(json.dumps({\n"
         "        'schema': 'cotutorial.run-receipt/v1',\n"
-        "        'run_id': 'run_test_1234',\n"
-        f"        'status': 'completed' if {exit_code} == 0 else 'failed',\n"
-        "        'plan_hash': plan.get('plan_hash'),\n"
+        "        'runId': 'run_test_1234',\n"
+        f"        'overallStatus': 'completed' if {exit_code} == 0 else 'failed',\n"
+        "        'planSha256': plan.get('plan_hash'),\n"
         "    }))\n"
         f"raise SystemExit({exit_code})\n",
         encoding="utf-8",
@@ -51,13 +51,30 @@ def test_plan_worktree_retire_preview_vs_apply(tmp_path, capsys):
     assert preview["plan_hash"] == ct.compute_plan_hash(preview)
     assert [step["id"] for step in preview["steps"]] == ["settle-lease", "prune-worktree"]
     assert all(step["kind"] == "read" for step in preview["steps"])
+    assert all(step["probe"] == {"type": "shell", "command": step["actions"][0]["cmd"]} for step in preview["steps"])
     assert "--apply" not in preview["steps"][0]["actions"][0]["cmd"]
+    preview_prune = preview["steps"][1]["actions"][0]["cmd"]
+    assert "--repo " in preview_prune
+    assert "--target-branch main" in preview_prune
+    assert "--dry-run" in preview_prune
+    assert "--json" in preview_prune
+    assert "--root " not in preview_prune
+    assert "--ticket " not in preview_prune
+    assert "--apply" not in preview_prune
 
     assert main(["cotutorial", "plan", "worktree-retire", "--root", str(tmp_path), "--ticket", "ticket-566", "--apply", "--json"]) == 0
     mutating = json.loads(capsys.readouterr().out)
     assert all(step["kind"] == "write" for step in mutating["steps"])
+    assert all(step["probe"] is None for step in mutating["steps"])
     assert "--apply" in mutating["steps"][0]["actions"][0]["cmd"]
-    assert "--apply" in mutating["steps"][1]["actions"][0]["cmd"]
+    apply_prune = mutating["steps"][1]["actions"][0]["cmd"]
+    assert "--repo " in apply_prune
+    assert "--target-branch main" in apply_prune
+    assert "--json" in apply_prune
+    assert "--dry-run" not in apply_prune
+    assert "--root " not in apply_prune
+    assert "--ticket " not in apply_prune
+    assert "--apply" not in apply_prune
 
 
 def test_plan_docs_deliverable_both_and_fleet_runbooks(tmp_path, capsys):

@@ -845,6 +845,19 @@
         "deletion authority",
         "runtime cleanup execution"
       ]
+    },
+    {
+      "id": "wellmanifest/plesk",
+      "owns": [
+        "Plesk control-plane method selection",
+        "Plesk operation and project deployment schemas",
+        "DNS, TLS exact-SAN, and release verification invariants"
+      ],
+      "excludes": [
+        "hosting product catalogs",
+        "execution authority",
+        "verified runtime conformance"
+      ]
     }
   ]
 }

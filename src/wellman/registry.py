@@ -808,6 +808,27 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
         schemas=["models/live.schema.json", "models/challenge.schema.json"],
         docs_url="https://github.com/wellmanifest/live",
     ),
+    "wellmanifest/plesk": StandardPack(
+        id="wellmanifest/plesk",
+        name="Plesk Obsidian Operations Standard",
+        owner="wellmanifest/plesk",
+        description="Normative contract for Plesk Obsidian control-plane selection, least privilege, secret handling, idempotent ensure mutations, and DNS/TLS/release verification receipts",
+        minimum_level="S1",
+        execution_model="local-conformance",
+        owns=[
+            "Plesk control-plane method selection",
+            "Plesk operation and project deployment schemas",
+            "DNS, TLS exact-SAN, and release verification invariants",
+        ],
+        excludes=[
+            "hosting product catalogs",
+            "execution authority",
+            "verified runtime conformance",
+        ],
+        requires=["wellmanifest/secrets", "wellmanifest/logs"],
+        schemas=["schemas/plesk-operation.v1.json", "schemas/plesk-project.v1.json"],
+        docs_url="https://github.com/wellmanifest/plesk",
+    ),
 }
 
 # Standard profiles grouping multiple standard packs
@@ -947,6 +968,7 @@ def get_standard(standard_id: str) -> Optional[StandardPack]:
         "usermanual": "wellmanifest/usermanual",
         "uribench": "wellmanifest/uribench",
         "live": "wellmanifest/live",
+        "plesk": "wellmanifest/plesk",
     }
     normalized = aliases.get(standard_id, standard_id)
     return STANDARDS_CATALOG.get(normalized)

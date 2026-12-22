@@ -1,0 +1,26 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-220",
+  "summary": "Add wellmanifest/registry S1 contract checker in runner (PLF-29709)",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-220/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/registry_pack_checker.py",
+    "src/wellman/runner.py",
+    "tests/test_registry_pack_checker.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

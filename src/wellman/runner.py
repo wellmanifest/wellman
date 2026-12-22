@@ -893,6 +893,12 @@ class ConformanceRunner:
 
         return check_mcp_pack(self.root)
 
+    def check_plesk(self) -> List[Finding]:
+        """Validate wellmanifest/plesk operation and policy contracts."""
+        from wellman.plesk_pack_checker import check_plesk_pack
+
+        return check_plesk_pack(self.root)
+
     def check_dockuri(self) -> List[Finding]:
         """Validate wellmanifest/dockuri manifest and cross-manifest URI parity (dockuri.json vs dockuri.yaml vs uriprocess.json)."""
         from wellman.uri import validate_process_uri
@@ -1544,6 +1550,7 @@ class ConformanceRunner:
             "wellmanifest/menu": self.check_menu,
             "wellmanifest/uribench": self.check_uribench,
             "wellmanifest/live": self.check_live,
+            "wellmanifest/plesk": self.check_plesk,
             "wellmanifest/dependency-updates": self.check_dependency_updates,
         }
         check = checks.get(standard_id)

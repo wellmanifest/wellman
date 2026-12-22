@@ -1,0 +1,99 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-210",
+  "summary": "Add wellman worktree subcommand wrapping new-project lifecycle scripts",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-210/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/cli.py",
+    "src/wellman/worktree_cli.py",
+    "tests/test_worktree_cli.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "31f1e020e4b94cec7297e4b5bbd87ca2ca3e8e64",
+    "targetBranch": "main",
+    "outcome": "Add thin fail-closed wellman worktree CLI subcommand wrapping pinned new-project lifecycle scripts (#217)",
+    "nonGoals": [
+      "No runtime dependency additions and no edits to src/wellman/cotutorial.py or foreign worktrees."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 5,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Implement stdlib-only wellman.worktree_cli delegating via argv to pinned .governance/ scripts (scripts/ fallback in hub) with read-only defaults and explicit --yes for takeover.",
+      "components": [
+        {
+          "name": "application",
+          "paths": [
+            "src/wellman/worktree_cli.py",
+            "src/wellman/cli.py",
+            "tests/test_worktree_cli.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "wellman worktree {allocate,activity,settle,prune,observe,takeover}"
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Restore accepted base 31f1e020e4b94cec7297e4b5bbd87ca2ca3e8e64; revert pull request if verification fails."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests/test_worktree_cli.py"
+        ],
+        "evidence": "Exact delegated argv for allocate, activity, settle, prune, observe, and takeover verified."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests/test_worktree_cli.py tests/test_cli.py"
+        ],
+        "evidence": "Fail-closed --yes, path traversal, and symlink script refusals verified."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m wellman worktree observe --root . --json"
+        ],
+        "evidence": "Live read-only observe reports grantsAuthority: false."
+      },
+      {
+        "criterion": "AC-04",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests",
+          "bash ./project/governance-check.sh"
+        ],
+        "evidence": "Full test suite and GOV-PASS pass on HEAD."
+      }
+    ]
+  }
+}

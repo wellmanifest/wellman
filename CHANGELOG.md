@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-22
+
+- `wellman check` runs `benefit check` by default (`ticket-205`, `ticket-206`). A version requirement that the project's environment breaks is `GOV-BENEFIT-001` ERROR. Libraries behind their source and urgent upstream defects are warnings, and missing evidence is `GOV-BENEFIT-002` INFO.
+
 ## [0.27.0] - 2026-12-20
 
 - Validate the alternate `.cache.json` declaration alongside a real `.cache` directory under the published `wellmanifest/cache` 0.2.0 contract at `7336398ba2c4ced7a28a4a21c48db1c51fc09aa6`, preserve existing data, and reject ambiguous or unsafe declaration locations.

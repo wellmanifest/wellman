@@ -1,0 +1,92 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-206",
+  "summary": "Run benefit in wellman check and prepare 0.28.0",
+  "workstream": "integration",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-206/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "CHANGELOG.md",
+    "README.md",
+    "VERSION",
+    "pyproject.toml",
+    "src/wellman/__init__.py",
+    "src/wellman/cli.py",
+    "uv.lock"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "targetBranch": "main",
+    "acceptedBaseSha": "e437d25df686f973971031e16d264d55543f2320",
+    "outcome": "wellman check reports known causes of errors by default, in release 0.28.0.",
+    "complexity": "M",
+    "estimatedMinutes": 30,
+    "budgets": {
+      "maxImplementationFiles": 7,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 1
+    },
+    "runtimeDependencies": [
+      "benefit"
+    ],
+    "nonGoals": [
+      "Changing run_all, fleet checks or the CI gate.",
+      "Uploading the release."
+    ],
+    "architecture": {
+      "status": "accepted",
+      "decision": "Only the plain wellman check command adds host evidence, so repeatable checks stay repeatable. benefit is a normal dependency on Python 3.11 and newer.",
+      "components": [
+        {
+          "name": "check-command",
+          "paths": [
+            "src/wellman/cli.py"
+          ]
+        },
+        {
+          "name": "release-metadata",
+          "paths": [
+            "VERSION",
+            "CHANGELOG.md",
+            "README.md",
+            "pyproject.toml",
+            "src/wellman/__init__.py",
+            "uv.lock"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "rollback": "Revert the commit, or install Wellman 0.27.0.",
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      }
+    },
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q",
+          "./project/governance-check.sh --base origin/main"
+        ],
+        "evidence": "Full suite and gate pass; a project with a version conflict exits 1 and a healthy one does not gain errors."
+      }
+    ]
+  }
+}

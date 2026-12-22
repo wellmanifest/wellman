@@ -121,6 +121,12 @@ wellman check --root /path/to/repo
 wellman check --json
 ```
 
+`wellman check` also asks [benefit](https://github.com/semcod/benefit) for known causes of errors.
+A version requirement that the project's `.venv` breaks (`GOV-BENEFIT-001`) fails the check, so fix it
+before new work. Older libraries and urgent upstream defects are warnings. A host without Python 3.11,
+a `.venv` or a semcod/search index gets an information line and never fails for that reason.
+`--standard` and `--actor ci` do not run this host-specific check.
+
 Legacy CI callers can use `wellman check --actor ci --root /path/to/repo --json`
 with the separate `wellmanifest-governance` distribution installed in the same
 isolated tool environment. Supply `--base <sha> --head <sha>` together for an

@@ -351,6 +351,10 @@ class ConformanceRunner:
                             remediation="Use `git worktree add .worktrees/ticket-NNN--slug`.",
                         ))
 
+        from wellman.worktree_tooling_check import check_worktree_tooling
+
+        findings.extend(check_worktree_tooling(self.root))
+
         return findings
 
     def check_ticket_lifecycle(self) -> List[Finding]:

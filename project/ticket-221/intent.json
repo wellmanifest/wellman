@@ -1,0 +1,26 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-221",
+  "summary": "Add GOV-WORKTREE-TOOLING-005 hook path, marker, and dirty recovery check (#182)",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-221/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/runner.py",
+    "src/wellman/worktree_tooling_check.py",
+    "tests/test_worktree_tooling_check.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null
+}

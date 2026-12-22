@@ -1,0 +1,99 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-209",
+  "summary": "Add wellman cotutorial subcommand for governance runbooks and receipts",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-209/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/cli.py",
+    "src/wellman/cotutorial.py",
+    "tests/test_cotutorial.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "59ecade928a6f1160cce963f63b38abd40074740",
+    "targetBranch": "main",
+    "outcome": "Add wellman cotutorial subcommand (list/plan/run) emitting validated cotutorial.tutorial/v1 governance runbooks with fail-closed mutation allowlists and receipt verification (#218)",
+    "nonGoals": [
+      "No runtime dependency additions in pyproject.toml and no changes outside the declared paths."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 5,
+      "maxAffectedComponents": 2,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Implement stdlib-only wellman.cotutorial bridge registered from wellman.cli with fail-closed --yes/--cmd STEP_ID=COMMAND mutation checks and cotutorial.run-receipt/v1 inspection.",
+      "components": [
+        {
+          "name": "application",
+          "paths": [
+            "src/wellman/cotutorial.py",
+            "src/wellman/cli.py",
+            "tests/test_cotutorial.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "wellman cotutorial {list,plan,run}"
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Restore accepted base 59ecade928a6f1160cce963f63b38abd40074740; revert pull request if verification fails."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests/test_cotutorial.py"
+        ],
+        "evidence": "Runbook generation, plan_hash parity, token/path/symlink validation tests pass."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests/test_cotutorial.py tests/test_cli.py"
+        ],
+        "evidence": "Fail-closed mutation gating and CLI subcommand registration pass."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m wellman cotutorial plan worktree-retire --root . --ticket ticket-566"
+        ],
+        "evidence": "Receipt verification and plan output verified."
+      },
+      {
+        "criterion": "AC-04",
+        "commands": [
+          "PYTHONPATH=\"$PWD/src:$PWD\" PYTHONDONTWRITEBYTECODE=1 python -B -m pytest -q tests",
+          "bash ./project/governance-check.sh"
+        ],
+        "evidence": "Full wellman test suite and GOV-PASS pass on HEAD."
+      }
+    ]
+  }
+}

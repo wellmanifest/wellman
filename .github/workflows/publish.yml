@@ -74,14 +74,17 @@ jobs:
           path: ${{ runner.temp }}/check-attestation.json
           if-no-files-found: ignore
 
+# PyPI publication for this repository is performed with `goal` (for example
+# `goal -a` after the exact-head evidence and version tag pass), because PyPI
+# has no OIDC trusted publisher configured for `wellmanifest/wellman`.
+# This workflow therefore keeps exact-head attestation, package build and the
+# GitHub Release attachment without failing on PyPI `invalid-publisher`.
   publish:
-    name: Build and publish to PyPI
+    name: Build and create GitHub Release
     needs: evidence
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment: pypi
     permissions:
-      id-token: write
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -105,15 +108,10 @@ jobs:
           cp "$RUNNER_TEMP/evidence/check-attestation.json" "$RUNNER_TEMP/wellman-check-attestation.json"
 
       - name: Install build tools
-        run: pip install build twine
+        run: pip install build
 
       - name: Build package
         run: python -m build
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

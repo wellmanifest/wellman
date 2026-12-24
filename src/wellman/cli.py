@@ -61,6 +61,18 @@ def _conformance_context(requested, *, require_repository):
         )
 
 
+def _report_layers(scope: str, valid: bool) -> dict[str, dict[str, object]]:
+    """Name what this report proves; a passed check never implies tested code."""
+    return {
+        "specification": {"status": "passed" if valid else "failed", "scope": scope},
+        "validator": {
+            "name": "wellman", "version": __version__,
+            "registered_standards": len(STANDARDS_CATALOG),
+        },
+        "application_tests": {"status": "not_run"},
+    }
+
+
 def print_banner() -> None:
     print(f"wellman v{__version__} — Wellmanifest Unified Standards Runtime")
 
@@ -266,6 +278,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             "findings": [f.to_dict() for f in findings],
             "validation_scope": args.standard or "implemented-checks",
             "runtime_enforcement": "not_checked",
+            **_report_layers(args.standard or "implemented-checks", not errors),
         }
         print(json.dumps(out, indent=2))
         return 0 if not errors else 1
@@ -276,7 +289,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     if not findings:
         print("✓ The selected implemented conformance checks passed.")
-        print("Runtime enforcement was not checked.")
+        print("Runtime enforcement was not checked. Application tests were not run.")
         return 0
 
     for f in findings:
@@ -286,6 +299,7 @@ def cmd_check(args: argparse.Namespace) -> int:
             print(f"   Remediation: {f.remediation}")
 
     print(f"\nSummary: {len(errors)} error(s), {len(warnings)} warning(s)")
+    print("Application tests were not run.")
     return 1 if errors else 0
 
 

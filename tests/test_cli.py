@@ -10,6 +10,7 @@ import pytest
 
 from wellman import __version__
 from wellman.cli import main
+from wellman.validator import Finding
 from wellman.cli import _worktree_admission
 
 
@@ -372,6 +373,27 @@ def test_cli_check_fails_closed_for_unimplemented_standard(capsys, tmp_path):
     assert result["findings"][0]["code"] == "GOV-DOCS-MISSING"
     assert result["validation_scope"] == "wellmanifest/docs"
     assert result["runtime_enforcement"] == "not_checked"
+
+
+@pytest.mark.parametrize("findings, status, code", [
+    ([], "passed", 0),
+    ([Finding(code="X-001", message="broken")], "failed", 1),
+])
+def test_cli_check_separates_specification_validator_and_application_tests(
+    findings, status, code, capsys, monkeypatch, tmp_path,
+):
+    monkeypatch.setattr("wellman.cli.ConformanceRunner.run_standard", lambda self, _: findings)
+    argv = ["check", "--root", str(tmp_path), "--standard", "wellmanifest/docs"]
+    assert main([*argv, "--json"]) == code
+    result = json.loads(capsys.readouterr().out)
+    assert result["specification"] == {"status": status, "scope": "wellmanifest/docs"}
+    assert result["validator"]["name"] == "wellman"
+    assert result["validator"]["version"] == __version__
+    # A green check must never read as evidence that the application was tested.
+    assert result["application_tests"] == {"status": "not_run"}
+
+    assert main(argv) == code
+    assert "Application tests were not run." in capsys.readouterr().out
 
 
 def test_cli_check_rejects_git_checkout_below_system_tmp(capsys, monkeypatch):

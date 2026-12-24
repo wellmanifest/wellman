@@ -329,10 +329,9 @@ def _build_fleet_check(
     standard: Optional[str],
 ) -> Dict[str, Any]:
     root_q = shlex.quote(str(root))
-    check_parts = ["wellman", "fleet", "check", root_q]
+    std_note = ""
     if standard:
-        check_parts.extend(["--standard", shlex.quote(_validate_safe_token(standard, "standard"))])
-    check_parts.append("--json")
+        std_note = f" (requested standard filter: {_validate_safe_token(standard, 'standard')})"
     return {
         "schema": TUTORIAL_SCHEMA,
         "id": "wellman-fleet-check",
@@ -346,14 +345,14 @@ def _build_fleet_check(
                 title="Discover repositories",
                 kind="read",
                 description="Discover repositories under target root.",
-                cmd=f"wellman fleet discover {root_q} --json",
+                cmd=f"wellman fleet discover --root {root_q} --json",
             ),
             _make_step(
                 step_id="check-fleet",
                 title="Verify fleet standards compliance",
                 kind="read",
-                description="Run deterministic wellman fleet check across discovered repositories.",
-                cmd=" ".join(check_parts),
+                description=f"Run deterministic wellman fleet check across discovered repositories{std_note}.",
+                cmd=f"wellman fleet check --root {root_q} --json",
                 depends_on=["discover-fleet"],
             ),
         ],
@@ -368,12 +367,8 @@ def _build_fleet_adopt(
     apply: bool,
 ) -> Dict[str, Any]:
     root_q = shlex.quote(str(root))
-    std_args: List[str] = []
-    if standard:
-        std_args.extend(["--standard", shlex.quote(_validate_safe_token(standard, "standard"))])
-    if profile:
-        std_args.extend(["--profile", shlex.quote(_validate_safe_token(profile, "profile"))])
-    std_suffix = (" " + " ".join(std_args)) if std_args else ""
+    target_raw = profile or standard or "baseline"
+    target_q = shlex.quote(_validate_safe_token(target_raw, "target"))
 
     steps: List[Dict[str, Any]] = [
         _make_step(
@@ -381,26 +376,25 @@ def _build_fleet_adopt(
             title="Discover fleet repositories",
             kind="read",
             description="List repositories under target root.",
-            cmd=f"wellman fleet discover {root_q} --json",
+            cmd=f"wellman fleet discover --root {root_q} --json",
         ),
         _make_step(
             step_id="plan-fleet",
             title="Plan fleet standard adoption",
             kind="read",
             description="Generate deterministic fleet adoption plan.",
-            cmd=f"wellman fleet plan {root_q}{std_suffix} --json",
+            cmd=f"wellman fleet plan --root {root_q} {target_q} --json",
             depends_on=["discover-fleet"],
         ),
     ]
     if apply:
-        check_std = f" --standard {shlex.quote(_validate_safe_token(standard, 'standard'))}" if standard else ""
         steps.append(
             _make_step(
                 step_id="adopt-fleet",
                 title="Apply fleet adoption",
                 kind="write",
                 description="Execute approved fleet adoption mutations.",
-                cmd=f"wellman fleet adopt {root_q}{std_suffix} --apply",
+                cmd=f"wellman fleet adopt --root {root_q} {target_q} --apply",
                 depends_on=["plan-fleet"],
             )
         )
@@ -410,7 +404,7 @@ def _build_fleet_adopt(
                 title="Verify post-adoption fleet compliance",
                 kind="read",
                 description="Re-check fleet compliance after adoption.",
-                cmd=f"wellman fleet check {root_q}{check_std} --json",
+                cmd=f"wellman fleet check --root {root_q} --json",
                 depends_on=["adopt-fleet"],
             )
         )

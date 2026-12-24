@@ -97,15 +97,23 @@ def test_plan_docs_deliverable_both_and_fleet_runbooks(tmp_path, capsys):
     fleet_check = json.loads(capsys.readouterr().out)
     assert [s["id"] for s in fleet_check["steps"]] == ["discover-fleet", "check-fleet"]
     assert all(s["kind"] == "read" for s in fleet_check["steps"])
+    assert "fleet discover --root " in fleet_check["steps"][0]["probe"]["command"]
+    assert "fleet check --root " in fleet_check["steps"][1]["probe"]["command"]
+    assert "--standard" not in fleet_check["steps"][1]["probe"]["command"]
 
     assert main(["cotutorial", "plan", "fleet-adopt", "--root", str(tmp_path), "--json"]) == 0
     fleet_preview = json.loads(capsys.readouterr().out)
     assert [s["id"] for s in fleet_preview["steps"]] == ["discover-fleet", "plan-fleet"]
+    assert "fleet plan --root " in fleet_preview["steps"][1]["probe"]["command"]
+    assert " baseline --json" in fleet_preview["steps"][1]["probe"]["command"]
 
-    assert main(["cotutorial", "plan", "fleet-adopt", "--root", str(tmp_path), "--apply", "--json"]) == 0
+    assert main(["cotutorial", "plan", "fleet-adopt", "--root", str(tmp_path), "--standard", "docs", "--apply", "--json"]) == 0
     fleet_apply = json.loads(capsys.readouterr().out)
     assert [s["id"] for s in fleet_apply["steps"]] == ["discover-fleet", "plan-fleet", "adopt-fleet", "verify-fleet"]
     assert fleet_apply["steps"][2]["kind"] == "write"
+    assert "fleet adopt --root " in fleet_apply["steps"][2]["actions"][0]["cmd"]
+    assert " docs --apply" in fleet_apply["steps"][2]["actions"][0]["cmd"]
+    assert "fleet check --root " in fleet_apply["steps"][3]["probe"]["command"]
 
 
 def test_plan_output_and_validation_refusals(tmp_path, capsys):

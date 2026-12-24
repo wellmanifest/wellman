@@ -1,0 +1,73 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-227",
+  "summary": "Fix wellman cotutorial fleet-check and fleet-adopt CLI flags",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-227/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/cotutorial.py",
+    "tests/test_cotutorial.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "2f2fec280de3f34614e26e50c792e2606c3e0b68",
+    "targetBranch": "main",
+    "outcome": "Emit valid --root flags for wellman fleet discover/check/plan/adopt commands in cotutorial.py, remove unsupported --standard flag on fleet check, and pass positional target to fleet plan/adopt.",
+    "nonGoals": [
+      "No changes to fleet CLI parser, unrelated modules, or release version bump."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 20,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Align _build_fleet_check and _build_fleet_adopt in src/wellman/cotutorial.py with the existing wellman fleet CLI parser contract.",
+      "components": [
+        {
+          "name": "ticket-227",
+          "paths": [
+            "src/wellman/cotutorial.py",
+            "tests/test_cotutorial.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the ticket commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONPATH=src pytest -q tests/test_cotutorial.py"
+        ],
+        "evidence": "tests/test_cotutorial.py"
+      }
+    ]
+  }
+}

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
+from wellman.runner import ConformanceRunner
 from wellman.standards_submodules import (
     SubmodulePin,
+    check_standards_submodules,
     parse_gitmodules_paths,
     read_local_gitlinks,
     validate_standards_submodules,
@@ -183,6 +186,102 @@ class StandardsSubmodulesTests(unittest.TestCase):
                 check=True,
             )
             self.assertEqual(read_local_gitlinks(repo), {".wellmanifest/dsl": SHA_A})
+
+    def test_missing_digest_is_refused_when_governance_names_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            report = validate_standards_submodules(
+                Path(tmp),
+                repository_id="wellmanifest/example",
+                entries=(SubmodulePin("wellmanifest/dsl", ".wellmanifest/dsl", "wellmanifest/dsl", SHA_A),),
+                profile="full",
+                governance_lock_pins={"wellmanifest/dsl": (SHA_A, DIG_A)},
+            )
+            self.assertEqual({"WM-SUB-007"}, _codes(report))
+
+
+class RepositoryCheckTests(unittest.TestCase):
+    """The check reads the real Git index, .gitmodules, locks and workflows."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self._git("init", "-q")
+        self._git("remote", "add", "origin", "https://github.com/wellmanifest/example.git")
+
+    def _git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.root), *args], check=True)
+
+    def _write(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        self._git("add", name)
+
+    def _pin(self, name: str = "dsl", url: str = "https://github.com/wellmanifest/dsl.git", sha: str = SHA_A) -> None:
+        self._write(".gitmodules", f'[submodule "{name}"]\n\tpath = .wellmanifest/{name}\n\turl = {url}\n')
+        self._git("update-index", "--add", "--cacheinfo", f"160000,{sha},.wellmanifest/{name}")
+
+    def _found(self) -> set[str]:
+        return {finding.code for finding in check_standards_submodules(self.root)}
+
+    def test_repository_without_pinned_standards_has_no_findings(self) -> None:
+        self._write(".github/workflows/ci.yml", "on: pull_request\nsubmodules: recursive\n")
+        self.assertEqual(set(), self._found())
+
+    def test_pin_that_matches_the_lock_passes(self) -> None:
+        lock = {"dependency": {"sourceRepository": "wellmanifest/dsl", "sourceRevision": SHA_A}}
+        self._write(".governance/dsl.lock.json", json.dumps(lock))
+        for url in ("https://github.com/wellmanifest/dsl.git", "git@github.com:wellmanifest/dsl.git", "../dsl.git"):
+            with self.subTest(url=url):
+                self._pin(url=url)
+                self.assertEqual(set(), self._found())
+
+    def test_wellman_check_refuses_a_pin_that_differs_from_the_lock(self) -> None:
+        lock = {"dependency": {"sourceRepository": "wellmanifest/dsl", "sourceRevision": SHA_B}}
+        self._write(".governance/dsl.lock.json", json.dumps(lock))
+        self._pin()
+        self.assertIn("WM-SUB-007", {finding.code for finding in ConformanceRunner(self.root).run_all()})
+
+    def test_other_owner_or_name_is_refused(self) -> None:
+        for url in ("https://github.com/someone/dsl", "https://github.com/wellmanifest/scope", "file:///tmp/dsl"):
+            with self.subTest(url=url):
+                self._pin(url=url)
+                self.assertEqual({"WM-SUB-003"}, self._found())
+
+    def test_self_submodule_and_deeper_path_are_refused(self) -> None:
+        self._pin(name="example", url="https://github.com/wellmanifest/example")
+        self.assertEqual({"WM-SUB-004"}, self._found())
+        self._pin(name="deep/dsl")
+        self.assertIn("WM-SUB-003", self._found())
+
+    def test_gitlink_and_gitmodules_must_agree(self) -> None:
+        self._git("update-index", "--add", "--cacheinfo", f"160000,{SHA_A},.wellmanifest/dsl")
+        self.assertEqual({"WM-SUB-003"}, self._found())
+        self._pin()
+        self._git("update-index", "--force-remove", ".wellmanifest/dsl")
+        self.assertEqual({"WM-SUB-007"}, self._found())
+
+    def test_nested_submodules_are_refused(self) -> None:
+        self._pin()
+        nested = self.root / ".wellmanifest" / "dsl"
+        nested.mkdir(parents=True)
+        (nested / ".gitmodules").write_text("", encoding="utf-8")
+        self.assertEqual({"WM-SUB-005"}, self._found())
+
+    def test_pull_request_workflow_must_not_fetch_submodules(self) -> None:
+        self._pin()
+        for body in ("submodules: true", "submodules: 'recursive'", "run: git submodule update --init"):
+            with self.subTest(body=body):
+                self._write(".github/workflows/ci.yml", f"on: [pull_request]\n{body}\n")
+                self.assertEqual({"WM-SUB-001"}, self._found())
+        self._write(".github/workflows/ci.yml", "on: [pull_request]\nsubmodules: false\n")
+        self.assertEqual(set(), self._found())
+
+    def test_unreadable_lock_is_an_error(self) -> None:
+        self._pin()
+        self._write(".governance/dsl.lock.json", "{")
+        self.assertEqual({"WM-SUB-000"}, self._found())
 
 
 if __name__ == "__main__":

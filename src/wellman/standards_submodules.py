@@ -7,12 +7,15 @@ checks, and rejects self-submodules, dependency cycles, and nested recursion.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from wellman.validator import Finding
 
 SCHEMA = "wellman.standards-submodules-report/v1"
 VALID_PROFILES = frozenset({"minimal", "full"})
@@ -73,18 +76,21 @@ def parse_gitmodules_paths(text: str) -> list[str]:
     return paths
 
 
+def _git(root: Path, *args: str) -> str | None:
+    """Output of a local Git query, or None when Git has no answer."""
+    result = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, encoding="utf-8", check=False, timeout=10
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
 def read_local_gitlinks(root: Path) -> dict[str, str]:
     """Read committed mode-160000 gitlinks under ``.wellmanifest`` strictly offline."""
-    result = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--stage", "-z", "--", ".wellmanifest"],
-        capture_output=True,
-        check=False,
-        timeout=10,
-    )
-    if result.returncode != 0:
+    listing = _git(root, "ls-files", "--stage", "-z", "--", ".wellmanifest")
+    if listing is None:
         raise ValueError(f"git ls-files failed for {root}")
     gitlinks: dict[str, str] = {}
-    for raw in result.stdout.decode("utf-8", errors="strict").split("\0"):
+    for raw in listing.split("\0"):
         if not raw:
             continue
         meta, sep, rel_path = raw.partition("\t")
@@ -309,7 +315,16 @@ def validate_standards_submodules(
                         name,
                     )
                 )
-            if lock_digest is not None and entry.digest is not None and entry.digest != lock_digest:
+            if lock_digest is not None and entry.digest is None:
+                findings.append(
+                    SubmoduleFinding(
+                        "WM-SUB-007",
+                        "error",
+                        f"Standard {name!r} has a digest in .governance but none in .wellmanifest.",
+                        name,
+                    )
+                )
+            elif lock_digest is not None and entry.digest != lock_digest:
                 findings.append(
                     SubmoduleFinding(
                         "WM-SUB-007",
@@ -349,3 +364,106 @@ def validate_standards_submodules(
         "entryCount": len(entries),
         "findings": [item.as_dict() for item in findings],
     }
+
+
+OWNER = "wellmanifest"
+PULL_REQUEST = re.compile(r"\bpull_request(?:_target)?\b")
+WORKFLOW_FETCH = re.compile(
+    r"^\s*submodules:\s*['\"]?(?:true|recursive)\b|\bgit\b[^\n#]*\bsubmodule\s+update\b", re.MULTILINE
+)
+REMEDIATION = "Pin each standard once as .wellmanifest/<name> at the commit that .governance/*.lock.json names."
+
+
+def _staged_submodules(root: Path) -> dict[str, str]:
+    """Path to URL of the staged ``.gitmodules`` entries under ``.wellmanifest``."""
+    if _git(root, "cat-file", "-e", ":.gitmodules") is None:
+        return {}
+    text = _git(root, "config", "--blob", ":.gitmodules", "-z", "--list")
+    if text is None:
+        raise ValueError("Git cannot read the staged .gitmodules")
+    modules: dict[str, dict[str, str]] = {}
+    for item in filter(None, text.split("\0")):
+        key, _, value = item.partition("\n")
+        name, _, field = key.rpartition(".")
+        modules.setdefault(name, {})[field] = value
+    return {
+        module["path"]: module.get("url", "")
+        for module in modules.values()
+        if module.get("path", "").startswith(".wellmanifest")
+    }
+
+
+def _governance_pins(root: Path) -> dict[str, tuple[str, str | None]]:
+    """Commits of the standards that ``.governance/*.lock.json`` pins.
+
+    The locks hold digests of single files, not of a whole standard. The commit
+    already fixes the content of a gitlink, so no digest is compared here.
+    """
+    pins: dict[str, tuple[str, str | None]] = {}
+    for path in sorted((root / ".governance").glob("*.lock.json")):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for field in ("standard", "dependency"):
+            pin = document.get(field) if isinstance(document, dict) else None
+            if isinstance(pin, dict) and pin.get("sourceRepository") and pin.get("sourceRevision"):
+                pins[_normalize_repo(str(pin["sourceRepository"]))] = (str(pin["sourceRevision"]), None)
+    return pins
+
+
+def _pull_request_fetches(root: Path) -> list[str]:
+    folder = root / ".github" / "workflows"
+    texts = ((path, path.read_text(encoding="utf-8")) for path in sorted(folder.glob("*.y*ml")))
+    return [
+        str(path.relative_to(root))
+        for path, text in texts
+        if PULL_REQUEST.search(text) and WORKFLOW_FETCH.search(text)
+    ]
+
+
+def check_standards_submodules(root: Path) -> list[Finding]:
+    """Check the standards a repository pins under ``.wellmanifest``; no pins, no findings."""
+    try:
+        if _git(root, "rev-parse", "--git-dir") is None:
+            return []
+        gitlinks = read_local_gitlinks(root)
+        declared = _staged_submodules(root)
+        if not gitlinks and not declared:
+            return []
+        origin = _normalize_repo(_git(root, "config", "--get", "remote.origin.url") or "")
+        pins = _governance_pins(root)
+        fetches = _pull_request_fetches(root)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        return [Finding("WM-SUB-000", f"Pinned standards cannot be read: {error}", path=".wellmanifest")]
+
+    findings = [
+        Finding("WM-SUB-001", "A pull request workflow fetches submodules.", path=path, remediation=REMEDIATION)
+        for path in fetches
+    ]
+    entries = []
+    for path in sorted(set(gitlinks) | set(declared)):
+        standard = f"{OWNER}/{path.rpartition('/')[2]}"
+        url = declared.get(path)
+        repository = _normalize_repo(url or "")
+        if repository.startswith("../"):
+            repository = f"{origin.rpartition('/')[0]}/{repository[3:]}"
+        if repository != standard:
+            reason = "has no entry in .gitmodules" if url is None else f"must come from {standard}, not {url!r}"
+            findings.append(Finding("WM-SUB-003", f"{path} {reason}.", path=path, remediation=REMEDIATION))
+        if path in gitlinks:
+            entries.append(SubmodulePin(standard, path, repository, gitlinks[path]))
+        else:
+            findings.append(
+                Finding("WM-SUB-007", f"{path} has no committed gitlink.", path=path, remediation=REMEDIATION)
+            )
+    present = {entry.standard for entry in entries}
+    report = validate_standards_submodules(
+        root,
+        repository_id=origin,
+        entries=entries,
+        profile="full",
+        governance_lock_pins={name: pin for name, pin in pins.items() if name in present},
+    )
+    findings.extend(
+        Finding(item["code"], item["message"], path=item["target"], remediation=REMEDIATION)
+        for item in report["findings"]
+    )
+    return findings

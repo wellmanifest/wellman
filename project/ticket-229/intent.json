@@ -1,0 +1,77 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-229",
+  "summary": "Check pinned .wellmanifest submodules in wellman check (wm-submodule-01)",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-229/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/runner.py",
+    "src/wellman/standards_submodules.py",
+    "tests/test_standards_submodules.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "5ad83fb8eb39dd92abdc971eec3fe2823769a642",
+    "targetBranch": "main",
+    "outcome": "wellman check refuses .wellmanifest submodules that differ from the governance locks.",
+    "nonGoals": [
+      "Add submodules to any repository.",
+      "Fetch or update a submodule.",
+      "Choose between the minimal and full profile."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 3,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Read the Git index, .gitmodules, governance locks and workflows offline and pass them to the existing validator.",
+      "components": [
+        {
+          "name": "submodule check",
+          "paths": [
+            "src/wellman/runner.py",
+            "src/wellman/standards_submodules.py",
+            "tests/test_standards_submodules.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the merge commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "PYTHONPATH=src python3 -m pytest -q tests/test_standards_submodules.py"
+        ],
+        "evidence": "tests/test_standards_submodules.py"
+      }
+    ]
+  }
+}

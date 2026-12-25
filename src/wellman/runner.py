@@ -438,6 +438,9 @@ class ConformanceRunner:
         findings.extend(self.check_git_lifecycle())
         # 3. Worktree checks
         findings.extend(self.check_worktrees())
+        from wellman.standards_submodules import check_standards_submodules
+
+        findings.extend(check_standards_submodules(self.root))
         # 4. Ticket lifecycle checks
         findings.extend(self.check_ticket_lifecycle())
         # 5. Agent host checks

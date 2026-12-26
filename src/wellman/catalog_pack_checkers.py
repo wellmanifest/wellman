@@ -90,7 +90,7 @@ def _is_worktree_lease_record(doc: dict) -> bool:
         return True
     layout = doc.get("layout")
     return schema is None and isinstance(layout, dict) and layout.get("schema") == "wellmanifest.worktrees/v5"
-_API_PROTOCOLS = frozenset({"rest", "graphql", "grpc", "mcp", "cli", "websocket", "http", "https"})
+_API_PROTOCOLS = frozenset({"rest", "graphql", "grpc", "mcp", "cli", "websocket", "http", "https", "kvm", "a2a", "uri"})
 
 
 def _err(code: str, message: str, path: str, remediation: str) -> Finding:

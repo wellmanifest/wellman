@@ -678,3 +678,30 @@ def test_linked_checkout_uses_only_bound_primary_lease(tmp_path: Path, case: str
         assert codes == ["GOV-AUTHORITY-LIFECYCLE-FENCING"]
     else:
         assert codes == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
+
+
+@pytest.mark.parametrize("protocol", ["uri", "kvm", "a2a"])
+def test_nl_api_llm_accepts_schema_protocols(tmp_path: Path, protocol: str) -> None:
+    _write_json(
+        tmp_path / "api-registry.json",
+        {
+            "schema": "wellmanifest.api-registry/v1",
+            "version": "1.0.0",
+            "services": [{"id": "svc", "name": "Svc", "protocol": protocol}],
+            "endpoints": [{"id": "ep", "service": "svc", "protocol": protocol, "title": "Ep", "readOnly": True}],
+        },
+    )
+    assert ConformanceRunner(tmp_path).run_standard("wellmanifest/nl-api-llm") == []
+
+
+def test_nl_api_llm_rejects_unsupported_protocol(tmp_path: Path) -> None:
+    _write_json(
+        tmp_path / "api-registry.json",
+        {
+            "schema": "wellmanifest.api-registry/v1",
+            "version": "1.0.0",
+            "services": [{"id": "svc", "name": "Svc", "protocol": "ftp"}],
+            "endpoints": [{"id": "ep", "service": "svc", "protocol": "ftp", "title": "Ep", "readOnly": True}],
+        },
+    )
+    assert [f.code for f in ConformanceRunner(tmp_path).run_standard("wellmanifest/nl-api-llm")] == ["GOV-NL-API-LLM-SERVICE", "GOV-NL-API-LLM-ENDPOINT"]

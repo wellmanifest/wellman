@@ -86,8 +86,33 @@ def test_registration_keeps_existing_entries(tmp_path):
     assert {"id": "wellmanifest/plesk", "minimumLevel": "S3", "note": "kept"} in data["requirements"]
 
 
+def plesk_findings(root):
+    return [(f.code, f.severity) for f in StandardsValidator(root).validate_required_standards()
+            if f.code.startswith("GOV-PLESK")]
+
+
+def test_unregistered_deployment_gets_one_warning_and_no_error(tmp_path):
+    write(tmp_path, "deploy/publish-plesk.sh", "echo deploy\n")
+    assert plesk_findings(tmp_path) == [(MISSING, "WARNING")]
+
+
+def test_registered_deployment_without_a_contract_is_a_warning(tmp_path):
+    write(tmp_path, "deploy/publish-plesk.sh", "echo deploy\n")
+    register(tmp_path)
+    assert plesk_findings(tmp_path) == [("GOV-PLESK-MISSING", "WARNING")]
+
+
+def test_requirement_without_deployment_or_contract_stays_an_error(tmp_path):
+    write(tmp_path, ".governance/standard-requirements.json", json.dumps({
+        "schema": "wellman.standard-requirements/v1", "profiles": [],
+        "requirements": [{"id": "wellmanifest/plesk", "minimumLevel": "S1"}],
+    }))
+    assert plesk_findings(tmp_path) == [("GOV-PLESK-MISSING", "ERROR")]
+
+
 def test_required_standard_checks_the_contract(tmp_path):
     write(tmp_path, "deploy/publish-plesk.sh", "echo deploy\n")
+    register(tmp_path)
     write(tmp_path, ".governance/plesk.json", json.dumps({"schema": "wellmanifest.plesk/operation/v1"}))
     codes = {f.code for f in StandardsValidator(tmp_path).validate_required_standards()}
     assert "GOV-PLESK-CONTRACT-INVALID" in codes

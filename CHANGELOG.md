@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-27
+
+- Fix `wellman check` in repositories that are deployed to Plesk and have not adopted the standard (`ticket-236`). 0.29.0 failed them with `GOV-PLESK-MISSING`; now they only get the `GOV-PLESK-STANDARD-MISSING` warning. Use 0.29.1 instead of 0.29.0.
+- A missing `secrets` or `auth-lifecycle` descriptor is a warning when another registered standard needs that standard (`ticket-237`). An invalid descriptor stays an error.
+
 ## [0.29.0] - 2026-12-27
 
 - Route `wellmanifest/plesk` to repositories deployed to Plesk (`ticket-233`). `wellman adopt auto` and `wellman recommend` read a Plesk project manifest, a `plesk:` target in `deployment.json` or a named Plesk publication script. `wellman check` warns with `GOV-PLESK-STANDARD-MISSING` until the standard is registered.

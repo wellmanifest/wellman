@@ -892,6 +892,8 @@ class ConformanceRunner:
             ))
         from wellman.uribus_check import validate_uribus_autonomy_profile
         findings.extend(validate_uribus_autonomy_profile(self.root))
+        from wellman.logs_pack_checker import check_logs_pack
+        findings.extend(check_logs_pack(self.root))
         return findings
 
     def check_mcp(self) -> List[Finding]:

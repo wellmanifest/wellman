@@ -127,6 +127,10 @@ before new work. Older libraries and urgent upstream defects are warnings. A hos
 a `.venv` or a semcod/search index gets an information line and never fails for that reason.
 `--standard` and `--actor ci` do not run this host-specific check.
 
+A repository that is deployed to Plesk needs `wellmanifest/plesk`. `wellman adopt auto` adds it when
+the repository has a Plesk project manifest, a `plesk:` target in `deployment.json` or a script such as
+`deploy/publish-plesk.sh`. Until then `wellman check` warns with `GOV-PLESK-STANDARD-MISSING`.
+
 Legacy CI callers can use `wellman check --actor ci --root /path/to/repo --json`
 with the separate `wellmanifest-governance` distribution installed in the same
 isolated tool environment. Supply `--base <sha> --head <sha>` together for an

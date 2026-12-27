@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-27
+
+- Route `wellmanifest/plesk` to repositories deployed to Plesk (`ticket-233`). `wellman adopt auto` and `wellman recommend` read a Plesk project manifest, a `plesk:` target in `deployment.json` or a named Plesk publication script. `wellman check` warns with `GOV-PLESK-STANDARD-MISSING` until the standard is registered.
+- Register `wellmanifest/plesk` and `wellmanifest/registry`, and check their contracts, the MCP registry and the fleet policy (`ticket-216` to `ticket-220`, `ticket-224`).
+- Run the pinned Report and Logs checkers in `wellman check` (`ticket-232`, `ticket-234`).
+- Check pinned `.wellmanifest` submodules (`ticket-228`, `ticket-229`) and unfinished worktrees with `GOV-WORKTREE-TOOLING-005` (`ticket-221`).
+- Add `wellman cotutorial` and `wellman worktree` (`ticket-209`, `ticket-210`, `ticket-212`, `ticket-227`), and report specification, validator and application test status separately (`ticket-226`).
+- Accept the Docs 0.7.0 policy pair, Policy DSL 1.1, Planfile 0.1.129 and the `uri`, `kvm` and `a2a` protocols (`ticket-213`, `ticket-225`, `ticket-230`, `ticket-231`).
+
 ## [0.28.0] - 2026-12-22
 
 - `wellman check` runs `benefit check` by default (`ticket-205`, `ticket-206`). A version requirement that the project's environment breaks is `GOV-BENEFIT-001` ERROR. Libraries behind their source and urgent upstream defects are warnings, and missing evidence is `GOV-BENEFIT-002` INFO.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -96,10 +97,18 @@ def plesk_deployment_evidence(root: Path) -> List[str]:
 
 
 def check_plesk_requirement(root: Path, required: List[str]) -> List[Finding]:
-    """Check contracts, and report a Plesk deployment without the standard."""
+    """Check contracts, and report a Plesk deployment without the standard.
+
+    An unregistered standard is one warning and never an error, so a tool
+    update cannot fail a repository that has not adopted it yet. A registered
+    deployment without a contract file is a warning too: its publication script
+    or project manifest already declares the deployment.
+    """
     evidence = plesk_deployment_evidence(root)
     findings: List[Finding] = []
-    if evidence and "wellmanifest/plesk" not in required:
+    if "wellmanifest/plesk" not in required:
+        if not evidence:
+            return findings
         findings.append(Finding(
             code="GOV-PLESK-STANDARD-MISSING",
             message=f"The repository is deployed to Plesk, but wellmanifest/plesk is not a registered requirement ({'; '.join(evidence)}).",
@@ -107,8 +116,11 @@ def check_plesk_requirement(root: Path, required: List[str]) -> List[Finding]:
             path=".governance/standard-requirements.json",
             remediation="Run `wellman adopt auto` in the repository's ticket worktree; it adds the standard without replacing pins.",
         ))
-    if evidence or "wellmanifest/plesk" in required:
-        findings.extend(check_plesk_pack(root))
+        return findings
+    for finding in check_plesk_pack(root):
+        if evidence and finding.code == "GOV-PLESK-MISSING":
+            finding = replace(finding, severity="WARNING")
+        findings.append(finding)
     return findings
 
 

@@ -54,19 +54,25 @@ def tracked_manifests(root: Path) -> Dict[str, str]:
     return found
 
 
-def standard_checkout(root: Path) -> Optional[Path]:
-    """A local Report repository that contains the pinned commit."""
-    configured = os.environ.get(SOURCE_ENVIRONMENT, "").strip()
+def standard_checkout(root: Path, name: str, revision: str, variable: str) -> Optional[Path]:
+    """A local repository of the standard that contains the pinned commit."""
+    configured = os.environ.get(variable, "").strip()
     places = [Path(configured)] if configured else [
-        parent / "wellmanifest" / "report" for parent in root.resolve().parents
+        parent / "wellmanifest" / name for parent in root.resolve().parents
     ]
     for place in places:
         try:
-            _git(place, "cat-file", "-e", REPORT_STANDARD_REVISION + "^{commit}")
+            _git(place, "cat-file", "-e", revision + "^{commit}")
             return place
         except (OSError, subprocess.SubprocessError):
             continue
     return None
+
+
+def unpack_standard(source: Path, revision: str, folder: str, *paths: str) -> None:
+    """Write the pinned files. Local changes in the source repository do not matter."""
+    with tarfile.open(fileobj=io.BytesIO(_git(source, "archive", revision, *paths))) as bundle:
+        bundle.extractall(folder, filter="data")
 
 
 def _not_run(count: int, reason: str) -> List[Finding]:
@@ -90,16 +96,14 @@ def check_report_pack(root: Path) -> List[Finding]:
         return _not_run(0, "Git could not list the tracked reports.")
     if not manifests:
         return []
-    source = standard_checkout(root)
+    source = standard_checkout(root, "report", REPORT_STANDARD_REVISION, SOURCE_ENVIRONMENT)
     if source is None:
         return _not_run(len(manifests), "the pinned Report standard is not available.")
 
     findings: List[Finding] = []
     with tempfile.TemporaryDirectory(prefix="wellman-report-") as folder:
         try:
-            archive = _git(source, "archive", REPORT_STANDARD_REVISION, "operations", "models")
-            with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
-                bundle.extractall(folder, filter="data")
+            unpack_standard(source, REPORT_STANDARD_REVISION, folder, "operations", "models")
         except (OSError, subprocess.SubprocessError, tarfile.TarError):
             return _not_run(len(manifests), "the pinned Report standard could not be read.")
 

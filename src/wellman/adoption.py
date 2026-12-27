@@ -396,6 +396,10 @@ def _route_declared_manifests(root: Path, selected: set[str]) -> dict[str, list[
     if _is_safe_regular(root, mkdocs_path) and mkdocs_path.stat().st_size > 0:
         route('wellmanifest/usermanual', 'mkdocs.yml declares documentation/manual structure')
 
+    from wellman.plesk_pack_checker import plesk_deployment_evidence
+    for reason in plesk_deployment_evidence(root):
+        route('wellmanifest/plesk', reason)
+
     return routed
 
 

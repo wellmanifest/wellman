@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -36,6 +37,79 @@ _EXPLICIT_PATHS = (
     "policy.json",
 )
 _IGNORED_PARTS = frozenset({".worktrees", ".venv", "tests", "node_modules", ".git", ".subactor", "build", "dist"})
+
+
+# Deployment entry points whose name states the target. Only tracked delivery
+# locations count, so documentation, examples and Plesk tooling do not match.
+_DEPLOY_SCRIPTS = (
+    "deploy/publish-plesk.sh", "deploy/deploy-plesk.sh", "deploy/deploy-plesk.py",
+    "scripts/deploy-plesk.sh", "scripts/deploy-plesk.py", "scripts/plesk-publish.sh",
+)
+_PROJECT_MANIFEST_DIRS = ("", ".governance", "deploy", "deployment", "infra/deploy")
+_PROJECT_MANIFEST_SCHEMA = re.compile(r"^schema:\s*['\"]?wellmanifest\.plesk/project/v\d+['\"]?\s*(?:#.*)?$", re.M)
+_MAX_EVIDENCE_BYTES = 1_000_000
+
+
+def _evidence_text(root: Path, candidate: Path) -> str:
+    """Return a bounded regular file below *root*, or an empty string."""
+    current = root
+    for part in candidate.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            return ""
+    try:
+        if not candidate.is_file() or candidate.stat().st_size > _MAX_EVIDENCE_BYTES:
+            return ""
+        return candidate.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return ""
+
+
+def plesk_deployment_evidence(root: Path) -> List[str]:
+    """Return why *root* is a repository deployed to Plesk; empty when it is not.
+
+    Reads declared deployment files only. It contacts no host and proves no
+    live publication.
+    """
+    root = Path(root)
+    reasons: List[str] = []
+    for directory in _PROJECT_MANIFEST_DIRS:
+        parent = root / directory if directory else root
+        if not parent.is_dir():
+            continue
+        names = {path for pattern in ("*plesk-project.yaml", "*plesk-project.yml") for path in parent.glob(pattern)}
+        for path in sorted(names):
+            if _PROJECT_MANIFEST_SCHEMA.search(_evidence_text(root, path)):
+                reasons.append(f"{path.relative_to(root).as_posix()} declares a Plesk project")
+    try:
+        deployment = json.loads(_evidence_text(root, root / "deployment.json") or "null")
+    except ValueError:
+        deployment = None
+    target = deployment.get("target") if isinstance(deployment, dict) else None
+    binding = target.get("bindingRef") if isinstance(target, dict) else None
+    if isinstance(binding, str) and binding.startswith("plesk:"):
+        reasons.append("deployment.json binds its target to Plesk")
+    for rel in _DEPLOY_SCRIPTS:
+        if _evidence_text(root, root / rel).strip():
+            reasons.append(f"{rel} publishes to Plesk")
+    return reasons
+
+
+def check_plesk_requirement(root: Path, required: List[str]) -> List[Finding]:
+    """Check contracts, and report a Plesk deployment without the standard."""
+    evidence = plesk_deployment_evidence(root)
+    findings: List[Finding] = []
+    if evidence and "wellmanifest/plesk" not in required:
+        findings.append(Finding(
+            code="GOV-PLESK-STANDARD-MISSING",
+            message=f"The repository is deployed to Plesk, but wellmanifest/plesk is not a registered requirement ({'; '.join(evidence)}).",
+            severity="WARNING",
+            path=".governance/standard-requirements.json",
+            remediation="Run `wellman adopt auto` in the repository's ticket worktree; it adds the standard without replacing pins.",
+        ))
+    if evidence or "wellmanifest/plesk" in required:
+        findings.extend(check_plesk_pack(root))
+    return findings
 
 
 def _is_non_empty_str(value: Any) -> bool:

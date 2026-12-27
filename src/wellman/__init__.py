@@ -27,7 +27,7 @@ def _resolve_version() -> str:
     try:
         return _get_version("wellman")
     except Exception:
-        return "0.29.0"
+        return "0.29.1"
 
 
 __version__ = _resolve_version()

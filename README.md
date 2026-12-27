@@ -130,6 +130,7 @@ a `.venv` or a semcod/search index gets an information line and never fails for 
 A repository that is deployed to Plesk needs `wellmanifest/plesk`. `wellman adopt auto` adds it when
 the repository has a Plesk project manifest, a `plesk:` target in `deployment.json` or a script such as
 `deploy/publish-plesk.sh`. Until then `wellman check` warns with `GOV-PLESK-STANDARD-MISSING`.
+Missing descriptor files of the standards it brings along are warnings, not errors.
 
 Legacy CI callers can use `wellman check --actor ci --root /path/to/repo --json`
 with the separate `wellmanifest-governance` distribution installed in the same

@@ -1032,7 +1032,9 @@ class ConformanceRunner:
                 path="docs",
                 remediation="Create docs/ directory for reproducible reports and deliverables.",
             )]
-        return []
+        from wellman.report_pack_checker import check_report_pack
+
+        return check_report_pack(self.root)
 
     def check_cache(self, required: bool = False) -> List[Finding]:
         """Validate wellmanifest/cache `.cache` declaration."""

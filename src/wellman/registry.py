@@ -417,7 +417,11 @@ STANDARDS_CATALOG: Dict[str, StandardPack] = {
         execution_model="protected-conformance",
         owns=["reproducible report receipts", "report verification"],
         requires=["wellmanifest/docs"],
-        schemas=["report.schema.json"],
+        schemas=[
+            "models/report-manifest.schema.json",
+            "models/report-manifest.v2.schema.json",
+            "models/acceptance.schema.json",
+        ],
         docs_url="https://github.com/wellmanifest/report",
     ),
     "wellmanifest/policy-dsl": StandardPack(

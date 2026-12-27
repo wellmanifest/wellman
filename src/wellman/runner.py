@@ -17,7 +17,7 @@ import re
 import runpy
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -50,6 +50,25 @@ def _adopted_checker(root: Path, relative: str, required=()) -> Optional[Path]:
         if not path.is_relative_to(root) or not isinstance(expected, str) or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError("Adopted governance bytes do not match their immutable pins")
     return safe_path(checker)
+
+
+_MISSING_DESCRIPTORS = frozenset({"GOV-AUTH-LIFECYCLE-MISSING", "GOV-SECRETS-MISSING"})
+
+
+def _as_dependency(standard_id: str, registered: List[str], findings: List[Finding]) -> List[Finding]:
+    """Report a missing descriptor as a warning when another standard needs this one.
+
+    Registration adds dependencies on its own, so adopting one standard must not
+    fail the repository for a descriptor nobody has written yet. An existing but
+    invalid descriptor stays an error, and so does a direct registration that no
+    other registered standard needs.
+    """
+    from wellman.registry import get_standard
+
+    packs = (get_standard(name) for name in registered if name != standard_id)
+    if not any(pack is not None and standard_id in pack.requires for pack in packs):
+        return findings
+    return [replace(f, severity="WARNING") if f.code in _MISSING_DESCRIPTORS else f for f in findings]
 
 
 _CANONICAL_WORKTREE = re.compile(
@@ -509,9 +528,9 @@ class ConformanceRunner:
         if "wellmanifest/nolimits" in registered_reqs or (self.root / ".governance" / "nolimits.json").is_file():
             findings.extend(self.check_nolimits())
         if "wellmanifest/auth-lifecycle" in registered_reqs or (self.root / ".governance" / "auth-lifecycle.json").is_file():
-            findings.extend(self.check_auth_lifecycle())
+            findings.extend(_as_dependency("wellmanifest/auth-lifecycle", registered_reqs, self.check_auth_lifecycle()))
         if "wellmanifest/secrets" in registered_reqs or (self.root / ".governance" / "vault-manifest.json").is_file() or (self.root / ".governance" / "secrets.json").is_file():
-            findings.extend(self.check_secrets())
+            findings.extend(_as_dependency("wellmanifest/secrets", registered_reqs, self.check_secrets()))
         if "wellmanifest/clonerd" in registered_reqs or (self.root / ".governance" / "clonerd.json").is_file():
             findings.extend(self.check_clonerd())
         if "wellmanifest/llm-account-tool" in registered_reqs or (self.root / ".governance" / "llm-account-tool.json").is_file():

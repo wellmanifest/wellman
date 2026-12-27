@@ -512,6 +512,7 @@ class StandardsValidator:
             "wellmanifest/project-ssot",
             "wellmanifest/hostguard",
             "wellmanifest/cache",
+            "wellmanifest/plesk",
         }
         if has_lock or has_local_ci:
             checked.update({
@@ -587,6 +588,10 @@ class StandardsValidator:
                     path=".githooks/pre-commit",
                     remediation="Install managed Git hooks via `create_adoption_lock.py --migrate-wellman-scaffold --upgrade` and `./scripts/install-agent-hosts.sh`.",
                 ))
+
+        from wellman.plesk_pack_checker import check_plesk_requirement
+
+        findings.extend(check_plesk_requirement(self.root, required))
 
         unverified = sorted(r for r in required if r not in checked)
         if unverified:

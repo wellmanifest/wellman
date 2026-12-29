@@ -244,3 +244,50 @@ def test_run_dry_run_and_read_only_and_missing_binary(tmp_path, monkeypatch, cap
     assert main(["cotutorial", "run", "fleet-check", "--root", str(tmp_path), "--json"]) == 127
     missing_report = json.loads(capsys.readouterr().out)
     assert missing_report["receiptVerified"] is False
+
+
+def test_command_timeout_forwarded_and_validated(tmp_path: Path, capsys):
+    fake_bin = _write_fake_cotutorial(tmp_path, exit_code=0)
+    log_path = tmp_path / "invoked-argv.json"
+
+    assert main([
+        "cotutorial", "run", "fleet-check",
+        "--root", str(tmp_path),
+        "--cotutorial-bin", str(fake_bin),
+        "--command-timeout", "120",
+        "--json",
+    ]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["grantsAuthority"] is False
+    argv = json.loads(log_path.read_text(encoding="utf-8"))
+    idx = argv.index("--command-timeout")
+    assert argv[idx + 1] == "120"
+
+    assert main([
+        "cotutorial", "run", "fleet-check",
+        "--root", str(tmp_path),
+        "--cotutorial-bin", str(fake_bin),
+        "--json",
+    ]) == 0
+    capsys.readouterr()
+    argv_default = json.loads(log_path.read_text(encoding="utf-8"))
+    assert "--command-timeout" not in argv_default
+
+    for bad in ("0", "-5"):
+        assert main([
+            "cotutorial", "run", "fleet-check",
+            "--root", str(tmp_path),
+            "--cotutorial-bin", str(fake_bin),
+            "--command-timeout", bad,
+            "--json",
+        ]) == 2
+        err_payload = json.loads(capsys.readouterr().out)
+        assert "command_timeout" in err_payload["error"]
+
+    with pytest.raises(ct.CotutorialBridgeError, match="command_timeout"):
+        ct.run_cotutorial_plan(
+            root=tmp_path,
+            runbook="fleet-check",
+            cotutorial_bin=str(fake_bin),
+            command_timeout=True,
+        )

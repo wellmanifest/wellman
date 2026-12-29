@@ -496,6 +496,16 @@
       ]
     },
     {
+      "id": "wellmanifest/autonomy",
+      "owns": [
+        "autonomy manifests",
+        "autonomous coding ticket admission"
+      ],
+      "requires": [
+        "wellmanifest/new-project"
+      ]
+    },
+    {
       "id": "wellmanifest/policy-dsl",
       "owns": [
         "policy DSL spec",

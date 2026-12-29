@@ -60,6 +60,7 @@ CAPABILITIES = {
     'live':'quality:diagnostic-catalog',
     'plesk':'infra:plesk-operations',
     'registry':'contract:registry-dsl',
+    'autonomy':'contract:autonomy-ticket-admission',
 }
 RULES = {identifier:{'scope':'repository' if identifier in BASELINE else 'component',
     'applies_when':{'all':[{'feature':'repository:git' if identifier in BASELINE else CAPABILITIES[identifier.split('/')[1]],'is':'present'}],'any':[]},

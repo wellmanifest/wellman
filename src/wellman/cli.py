@@ -989,6 +989,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_uri.add_argument("--raw", action="store_true", help="Emit only the inner data field")
     p_uri.set_defaults(func=cmd_uri)
 
+    # intake
+    p_intake = subparsers.add_parser(
+        "intake",
+        help="Validate autonomous coding tickets against the pinned wellmanifest/autonomy admission contract",
+    )
+    p_intake.add_argument("paths", nargs="+", type=Path, help="Ticket JSON files to validate")
+    p_intake.add_argument("--root", type=Path, default=None, help="Repository root for resolving pinned autonomy checkout")
+    p_intake.add_argument("--json", action="store_true", help="Output structured JSON decisions")
+    p_intake.set_defaults(func=cmd_intake)
+
     return parser
 
 
@@ -1011,6 +1021,30 @@ def cmd_uri(args: argparse.Namespace) -> int:
     if args.raw:
         argv.append("--raw")
     return uri_main(argv)
+
+
+def cmd_intake(args: argparse.Namespace) -> int:
+    from wellman.autonomy_pack_checker import validate_autonomous_ticket_intake
+
+    code, payload = validate_autonomous_ticket_intake(
+        args.paths,
+        root=args.root,
+    )
+    if args.json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return code
+    if payload.get("status") == "NOT_RUN":
+        print(f"NOT_RUN: {payload.get('error', 'pinned autonomy checker unavailable')}")
+        return code
+    for decision in payload.get("decisions", []):
+        admitted = decision.get("admitted") is True
+        label = "PASS" if admitted else "REJECT"
+        verdict = decision.get("decision", "unknown")
+        reasons = ", ".join(str(r) for r in decision.get("reasons", []))
+        suffix = f" [{reasons}]" if reasons else ""
+        ticket_id = decision.get("ticketId") or "(missing-id)"
+        print(f"{label} {ticket_id}: {verdict}{suffix}")
+    return code
 
 
 def cmd_recommend(args) -> int:

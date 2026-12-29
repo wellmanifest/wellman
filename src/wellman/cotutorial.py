@@ -604,10 +604,13 @@ def run_cotutorial_plan(
     dry_run: bool = False,
     raw_cmds: Sequence[str] = (),
     cotutorial_bin: Optional[str] = None,
+    command_timeout: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Validate permissions fail-closed and delegate execution to CoTutorial."""
     if bool(runbook) == bool(plan_file):
         raise CotutorialBridgeError("pass either <runbook> or --plan FILE, not both")
+    if command_timeout is not None and (type(command_timeout) is not int or command_timeout < 1):
+        raise CotutorialBridgeError("command_timeout must be a positive integer")
 
     resolved_root = _safe_no_symlinks(root)
     recovery_dir = resolved_root / ".subactor" / "recovery"
@@ -689,6 +692,8 @@ def run_cotutorial_plan(
         argv.append("--dry-run")
     if yes:
         argv.append("--yes")
+    if command_timeout is not None:
+        argv.extend(["--command-timeout", str(command_timeout)])
     for binding in cmd_bindings:
         argv.extend(["--cmd", binding])
     argv.append(str(resolved_plan_path))
@@ -782,6 +787,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             raw_cmds=args.cmd or (),
             cotutorial_bin=args.cotutorial_bin,
+            command_timeout=args.command_timeout,
         )
     except CotutorialBridgeError as error:
         if args.json:
@@ -865,5 +871,11 @@ def add_parser(subparsers: Any) -> None:
     )
     p_run.add_argument("--receipt-out", help="Path for cotutorial.run-receipt/v1 output")
     p_run.add_argument("--cotutorial-bin", help="Explicit cotutorial executable path")
+    p_run.add_argument(
+        "--command-timeout",
+        type=int,
+        default=None,
+        help="Optional per-command timeout in seconds forwarded to cotutorial run",
+    )
     p_run.add_argument("--json", action="store_true", help="Output execution report as JSON")
     p_run.set_defaults(func=_cmd_run)

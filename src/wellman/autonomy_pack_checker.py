@@ -54,7 +54,8 @@ def find_autonomy_intake_files(root: Path) -> List[Path]:
     """Return JSON files declaring an autonomy ticket intake schema."""
     candidates: List[Path] = []
     try:
-        raw = _git(root, "ls-files", "-z", "--", "*.json").decode("utf-8")
+        raw_out = _git(root, "ls-files", "-z", "--", "*.json")
+        raw = raw_out.decode("utf-8") if isinstance(raw_out, bytes) else str(raw_out)
         candidates = [root / name for name in raw.split("\0") if name]
     except (OSError, subprocess.SubprocessError, UnicodeError):
         for pattern in (".governance/*.json", "project/**/*.json"):

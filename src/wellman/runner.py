@@ -503,6 +503,10 @@ class ConformanceRunner:
             findings.extend(self.check_dockuri())
         if "wellmanifest/report" in registered_reqs:
             findings.extend(self.check_report())
+        from wellman.autonomy_pack_checker import find_autonomy_intake_files, find_autonomy_manifests
+        autonomy_required = "wellmanifest/autonomy" in registered_reqs
+        if autonomy_required or find_autonomy_manifests(self.root) or find_autonomy_intake_files(self.root):
+            findings.extend(self.check_autonomy(required=autonomy_required))
         findings.extend(self.check_cache(required="wellmanifest/cache" in registered_reqs))
         if "wellmanifest/hostguard" in registered_reqs:
             findings.extend(self.check_hostguard())
@@ -1057,6 +1061,12 @@ class ConformanceRunner:
 
         return check_report_pack(self.root)
 
+    def check_autonomy(self, required: bool = False) -> List[Finding]:
+        """Validate wellmanifest/autonomy manifests and coding ticket intake files."""
+        from wellman.autonomy_pack_checker import check_autonomy_pack
+
+        return check_autonomy_pack(self.root, required=required)
+
     def check_cache(self, required: bool = False) -> List[Finding]:
         """Validate wellmanifest/cache `.cache` declaration."""
         from wellman.cache_pack_checker import check_cache
@@ -1542,6 +1552,7 @@ class ConformanceRunner:
             "wellmanifest/mcp": self.check_mcp,
             "wellmanifest/dockuri": self.check_dockuri,
             "wellmanifest/report": self.check_report,
+            "wellmanifest/autonomy": lambda: self.check_autonomy(required=True),
             "wellmanifest/nohardcode": self.check_nohardcode,
             "wellmanifest/ssot": lambda: self.check_ssot(require_present=True),
             "wellmanifest/project-ssot": lambda: self.check_ssot(require_present=True),

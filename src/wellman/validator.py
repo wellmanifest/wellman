@@ -501,6 +501,7 @@ class StandardsValidator:
             "wellmanifest/mcp",
             "wellmanifest/dockuri",
             "wellmanifest/report",
+            "wellmanifest/autonomy",
             "wellmanifest/dsl",
             "wellmanifest/code-dsl",
             "wellmanifest/env-dsl",

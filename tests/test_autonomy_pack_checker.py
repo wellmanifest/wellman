@@ -1,0 +1,292 @@
+"""Regression and conformance tests for wellmanifest/autonomy integration (issue #123)."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from wellman import autonomy_pack_checker as pack
+from wellman.applicability import CAPABILITIES, RULES
+from wellman.autonomy_pack_checker import (
+    AUTONOMY_STANDARD_REVISION,
+    SOURCE_ENVIRONMENT,
+    check_autonomy_pack,
+)
+from wellman.cli import main as cli_main
+from wellman.registry import get_standard
+from wellman.runner import ConformanceRunner
+
+_STUB_CHECKER = '''import hashlib, json, pathlib, sys
+SUPPORTED_OPS = {"code_implementation", "ticket_execution", "autonomous_coding"}
+cmd = sys.argv[1]
+if cmd == "self-test":
+    print("PASS autonomy self-test")
+    raise SystemExit(0)
+if cmd == "validate":
+    raise SystemExit(0)
+if cmd == "intake":
+    paths, i = [], 2
+    while i < len(sys.argv):
+        if sys.argv[i] == "--format":
+            i += 2
+            continue
+        if not sys.argv[i].startswith("--"):
+            paths.append(sys.argv[i])
+        i += 1
+    failed = False
+    for raw in paths:
+        doc = json.loads(pathlib.Path(raw).read_text(encoding="utf-8"))
+        reasons, missing = [], []
+        route = doc.get("route") or {}
+        op = route.get("operation")
+        if op not in SUPPORTED_OPS:
+            reasons.append("UNSUPPORTED_OPERATION")
+        if not doc.get("goal"):
+            reasons.append("MISSING_GOAL")
+            missing.append("goal")
+        scope = doc.get("scope")
+        if not scope:
+            reasons.append("MISSING_SCOPE")
+            missing.append("scope")
+        else:
+            for item in scope:
+                if ".." in str(item).replace("\\\\", "/").split("/"):
+                    reasons.append("ESCAPING_SCOPE")
+        admitted = not reasons
+        if any(r in ("UNSUPPORTED_OPERATION", "ESCAPING_SCOPE") for r in reasons):
+            decision = "rejected"
+        elif missing:
+            decision = "needs_input"
+        else:
+            decision = "admitted"
+        fp = hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        print(json.dumps({
+            "admitted": admitted,
+            "ticketId": doc.get("ticketId"),
+            "revision": doc.get("revision", 1),
+            "decision": decision,
+            "reasons": sorted(set(reasons)),
+            "missingFields": missing,
+            "fieldOwners": {},
+            "route": route,
+            "fingerprint": fp,
+        }, sort_keys=True))
+        if not admitted:
+            failed = True
+    raise SystemExit(1 if failed else 0)
+raise SystemExit(2)
+'''
+
+
+def _find_real_autonomy_checkout() -> Path | None:
+    for parent in Path(__file__).resolve().parents:
+        for rel in (Path("wellmanifest") / "autonomy", Path("autonomy")):
+            candidate = parent / rel
+            if not candidate.is_dir():
+                continue
+            probe = subprocess.run(
+                ["git", "-C", str(candidate), "cat-file", "-e", f"{AUTONOMY_STANDARD_REVISION}^{{commit}}"],
+                capture_output=True,
+                check=False,
+            )
+            if probe.returncode == 0:
+                return candidate
+    return None
+
+
+@pytest.fixture
+def autonomy_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    real = _find_real_autonomy_checkout()
+    if real is not None:
+        monkeypatch.setenv(SOURCE_ENVIRONMENT, str(real))
+        return AUTONOMY_STANDARD_REVISION
+
+    source = tmp_path / "_pinned_autonomy"
+    (source / "src").mkdir(parents=True)
+    (source / "schemas").mkdir(parents=True)
+    (source / "profiles").mkdir(parents=True)
+    checker = source / "src" / "autonomy_check.py"
+    checker.write_text(_STUB_CHECKER, encoding="utf-8")
+    (source / "schemas" / "autonomous-ticket-intake.schema.json").write_text("{}", encoding="utf-8")
+    (source / "profiles" / "default.json").write_text("{}", encoding="utf-8")
+    identity = [
+        "-c", "user.name=Test",
+        "-c", "user.email=test@example.invalid",
+        "-c", "commit.gpgsign=false",
+    ]
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(source), *identity, "commit", "-qm", "pinned autonomy"], check=True)
+    pinned = subprocess.run(
+        ["git", "-C", str(source), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    checker.write_text("raise SystemExit(9)", encoding="utf-8")
+    monkeypatch.setattr(pack, "AUTONOMY_STANDARD_REVISION", pinned)
+    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(source))
+    return pinned
+
+
+def _valid_ticket(ticket_id: str = "ticket-123", revision: int = 1) -> dict:
+    return {
+        "schema": "wellmanifest.autonomy/autonomous-ticket-intake/v1",
+        "ticketId": ticket_id,
+        "revision": revision,
+        "repository": "wellmanifest/wellman",
+        "route": {
+            "executor": "wellman-coding-agent",
+            "operation": "code_implementation",
+        },
+        "goal": "Validate autonomous coding ticket admission through wellman",
+        "scope": ["src/wellman/autonomy_pack_checker.py", "tests/test_autonomy_pack_checker.py"],
+        "successCriteria": ["pytest tests/test_autonomy_pack_checker.py passes"],
+    }
+
+
+def _incomplete_ticket(ticket_id: str = "ticket-123") -> dict:
+    return {
+        "schema": "wellmanifest.autonomy/autonomous-ticket-intake/v1",
+        "ticketId": ticket_id,
+        "revision": 1,
+        "repository": "wellmanifest/wellman",
+        "route": {
+            "executor": "wellman-coding-agent",
+            "operation": "code_implementation",
+        },
+    }
+
+
+def _write_json(path: Path, data: dict) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _init_repo(root: Path, *, adopt: bool = False) -> None:
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    if adopt:
+        _write_json(
+            root / ".governance" / "standard-requirements.json",
+            {"required": ["wellmanifest/autonomy"]},
+        )
+
+
+def test_autonomy_standard_is_registered_and_aliased() -> None:
+    pack_entry = get_standard("wellmanifest/autonomy")
+    assert pack_entry is not None
+    assert pack_entry.id == "wellmanifest/autonomy"
+    assert get_standard("autonomy") == pack_entry
+    assert CAPABILITIES["autonomy"] == "contract:autonomy-ticket-admission"
+    assert "wellmanifest/autonomy" in RULES
+
+
+def test_non_adopted_repo_emits_no_autonomy_findings(
+    tmp_path: Path, autonomy_source: str
+) -> None:
+    assert autonomy_source
+    _init_repo(tmp_path, adopt=False)
+    findings = ConformanceRunner(tmp_path).run_all()
+    assert not [f for f in findings if f.code.startswith("GOV-AUTONOMY-")]
+
+
+def test_adopted_repo_passes_valid_ticket(tmp_path: Path, autonomy_source: str) -> None:
+    assert autonomy_source
+    _init_repo(tmp_path, adopt=True)
+    ticket_file = _write_json(tmp_path / "project" / "ticket-123" / "intake.json", _valid_ticket())
+    subprocess.run(["git", "-C", str(tmp_path), "add", str(ticket_file)], check=True)
+
+    findings = check_autonomy_pack(tmp_path, required=True)
+    assert findings == []
+
+
+def test_adopted_repo_flags_incomplete_and_rejected_tickets(
+    tmp_path: Path, autonomy_source: str
+) -> None:
+    assert autonomy_source
+    _init_repo(tmp_path, adopt=True)
+
+    inc = _write_json(tmp_path / "project" / "ticket-200" / "intake.json", _incomplete_ticket("ticket-200"))
+    bad_op = _valid_ticket("ticket-201")
+    bad_op["route"]["operation"] = "drop_production_db"
+    rej_op = _write_json(tmp_path / "project" / "ticket-201" / "intake.json", bad_op)
+    bad_scope = _valid_ticket("ticket-202")
+    bad_scope["scope"] = ["src/a.py", "../outside.py"]
+    rej_scope = _write_json(tmp_path / "project" / "ticket-202" / "intake.json", bad_scope)
+    subprocess.run(["git", "-C", str(tmp_path), "add", str(inc), str(rej_op), str(rej_scope)], check=True)
+
+    findings = check_autonomy_pack(tmp_path, required=True)
+    intake_findings = [f for f in findings if f.code == "GOV-AUTONOMY-INTAKE"]
+    assert len(intake_findings) == 3
+    by_path = {f.path: f.message for f in intake_findings}
+    assert "MISSING_GOAL" in by_path["project/ticket-200/intake.json"]
+    assert "MISSING_SCOPE" in by_path["project/ticket-200/intake.json"]
+    assert "UNSUPPORTED_OPERATION" in by_path["project/ticket-201/intake.json"]
+    assert "ESCAPING_SCOPE" in by_path["project/ticket-202/intake.json"]
+
+
+def test_missing_pinned_standard_reports_not_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    empty_src = tmp_path / "empty-autonomy"
+    empty_src.mkdir()
+    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(empty_src))
+    repo = tmp_path / "repo"
+    _init_repo(repo, adopt=True)
+
+    findings = check_autonomy_pack(repo, required=True)
+    assert len(findings) == 1
+    assert findings[0].code == "GOV-AUTONOMY-NOT-RUN"
+    assert findings[0].severity == "WARNING"
+
+
+def test_cli_intake_valid_incomplete_replay_and_correction(
+    tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    valid_path = _write_json(tmp_path / "valid.json", _valid_ticket("ticket-500", revision=1))
+    inc_path = _write_json(tmp_path / "incomplete.json", _incomplete_ticket("ticket-501"))
+    fixed_path = _write_json(tmp_path / "corrected.json", _valid_ticket("ticket-501", revision=2))
+    bad_op_data = _valid_ticket("ticket-502")
+    bad_op_data["route"]["operation"] = "unknown_op"
+    bad_op_path = _write_json(tmp_path / "bad_op.json", bad_op_data)
+
+    assert cli_main(["intake", str(valid_path), "--root", str(tmp_path), "--json"]) == 0
+    payload_ok = json.loads(capsys.readouterr().out)
+    assert payload_ok["admitted"] is True
+    assert payload_ok["grantsAuthority"] is False
+    assert payload_ok["standardRevision"] == autonomy_source
+
+    assert cli_main(["intake", str(inc_path), "--root", str(tmp_path), "--json"]) == 1
+    first = json.loads(capsys.readouterr().out)["decisions"][0]
+    assert first["decision"] == "needs_input"
+    assert "MISSING_GOAL" in first["reasons"]
+
+    assert cli_main(["intake", str(inc_path), "--root", str(tmp_path), "--json"]) == 1
+    second = json.loads(capsys.readouterr().out)["decisions"][0]
+    assert second["fingerprint"] == first["fingerprint"]
+    assert second["reasons"] == first["reasons"]
+
+    assert cli_main(["intake", str(fixed_path), "--root", str(tmp_path), "--json"]) == 0
+    fixed = json.loads(capsys.readouterr().out)["decisions"][0]
+    assert fixed["admitted"] is True
+    assert fixed["ticketId"] == "ticket-501"
+    assert fixed["revision"] == 2
+
+    assert cli_main(["intake", str(bad_op_path), "--root", str(tmp_path), "--json"]) == 1
+    rej = json.loads(capsys.readouterr().out)["decisions"][0]
+    assert rej["decision"] == "rejected"
+    assert "UNSUPPORTED_OPERATION" in rej["reasons"]
+
+
+def test_cli_intake_missing_source_returns_exit_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty_src = tmp_path / "empty-autonomy"
+    empty_src.mkdir()
+    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(empty_src))
+    valid_path = _write_json(tmp_path / "valid.json", _valid_ticket())
+
+    assert cli_main(["intake", str(valid_path), "--root", str(tmp_path), "--json"]) == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "NOT_RUN"
+    assert payload["grantsAuthority"] is False

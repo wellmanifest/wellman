@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from wellman import autonomy_pack_checker as pack
 from wellman.applicability import CAPABILITIES, RULES
 from wellman.autonomy_pack_checker import (
     AUTONOMY_STANDARD_REVISION,
@@ -18,8 +19,69 @@ from wellman.cli import main as cli_main
 from wellman.registry import get_standard
 from wellman.runner import ConformanceRunner
 
+_STUB_CHECKER = '''import hashlib, json, pathlib, sys
+SUPPORTED_OPS = {"code_implementation", "ticket_execution", "autonomous_coding"}
+cmd = sys.argv[1]
+if cmd == "self-test":
+    print("PASS autonomy self-test")
+    raise SystemExit(0)
+if cmd == "validate":
+    raise SystemExit(0)
+if cmd == "intake":
+    paths, i = [], 2
+    while i < len(sys.argv):
+        if sys.argv[i] == "--format":
+            i += 2
+            continue
+        if not sys.argv[i].startswith("--"):
+            paths.append(sys.argv[i])
+        i += 1
+    failed = False
+    for raw in paths:
+        doc = json.loads(pathlib.Path(raw).read_text(encoding="utf-8"))
+        reasons, missing = [], []
+        route = doc.get("route") or {}
+        op = route.get("operation")
+        if op not in SUPPORTED_OPS:
+            reasons.append("UNSUPPORTED_OPERATION")
+        if not doc.get("goal"):
+            reasons.append("MISSING_GOAL")
+            missing.append("goal")
+        scope = doc.get("scope")
+        if not scope:
+            reasons.append("MISSING_SCOPE")
+            missing.append("scope")
+        else:
+            for item in scope:
+                if ".." in str(item).replace("\\\\", "/").split("/"):
+                    reasons.append("ESCAPING_SCOPE")
+        admitted = not reasons
+        if any(r in ("UNSUPPORTED_OPERATION", "ESCAPING_SCOPE") for r in reasons):
+            decision = "rejected"
+        elif missing:
+            decision = "needs_input"
+        else:
+            decision = "admitted"
+        fp = hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        print(json.dumps({
+            "admitted": admitted,
+            "ticketId": doc.get("ticketId"),
+            "revision": doc.get("revision", 1),
+            "decision": decision,
+            "reasons": sorted(set(reasons)),
+            "missingFields": missing,
+            "fieldOwners": {},
+            "route": route,
+            "fingerprint": fp,
+        }, sort_keys=True))
+        if not admitted:
+            failed = True
+    raise SystemExit(1 if failed else 0)
+raise SystemExit(2)
+'''
 
-def _autonomy_checkout() -> Path:
+
+def _find_real_autonomy_checkout() -> Path | None:
     for parent in Path(__file__).resolve().parents:
         for rel in (Path("wellmanifest") / "autonomy", Path("autonomy")):
             candidate = parent / rel
@@ -32,7 +94,40 @@ def _autonomy_checkout() -> Path:
             )
             if probe.returncode == 0:
                 return candidate
-    pytest.skip(f"wellmanifest/autonomy missing pinned commit {AUTONOMY_STANDARD_REVISION}")
+    return None
+
+
+@pytest.fixture
+def autonomy_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    real = _find_real_autonomy_checkout()
+    if real is not None:
+        monkeypatch.setenv(SOURCE_ENVIRONMENT, str(real))
+        return AUTONOMY_STANDARD_REVISION
+
+    source = tmp_path / "_pinned_autonomy"
+    (source / "src").mkdir(parents=True)
+    (source / "schemas").mkdir(parents=True)
+    (source / "profiles").mkdir(parents=True)
+    checker = source / "src" / "autonomy_check.py"
+    checker.write_text(_STUB_CHECKER, encoding="utf-8")
+    (source / "schemas" / "autonomous-ticket-intake.schema.json").write_text("{}", encoding="utf-8")
+    (source / "profiles" / "default.json").write_text("{}", encoding="utf-8")
+    identity = [
+        "-c", "user.name=Test",
+        "-c", "user.email=test@example.invalid",
+        "-c", "commit.gpgsign=false",
+    ]
+    subprocess.run(["git", "init", "-q", str(source)], check=True)
+    subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(source), *identity, "commit", "-qm", "pinned autonomy"], check=True)
+    pinned = subprocess.run(
+        ["git", "-C", str(source), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    checker.write_text("raise SystemExit(9)", encoding="utf-8")
+    monkeypatch.setattr(pack, "AUTONOMY_STANDARD_REVISION", pinned)
+    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(source))
+    return pinned
 
 
 def _valid_ticket(ticket_id: str = "ticket-123", revision: int = 1) -> dict:
@@ -80,23 +175,25 @@ def _init_repo(root: Path, *, adopt: bool = False) -> None:
 
 
 def test_autonomy_standard_is_registered_and_aliased() -> None:
-    pack = get_standard("wellmanifest/autonomy")
-    assert pack is not None
-    assert pack.id == "wellmanifest/autonomy"
-    assert get_standard("autonomy") == pack
+    pack_entry = get_standard("wellmanifest/autonomy")
+    assert pack_entry is not None
+    assert pack_entry.id == "wellmanifest/autonomy"
+    assert get_standard("autonomy") == pack_entry
     assert CAPABILITIES["autonomy"] == "contract:autonomy-ticket-admission"
     assert "wellmanifest/autonomy" in RULES
 
 
-def test_non_adopted_repo_emits_no_autonomy_findings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(_autonomy_checkout()))
+def test_non_adopted_repo_emits_no_autonomy_findings(
+    tmp_path: Path, autonomy_source: str
+) -> None:
+    assert autonomy_source
     _init_repo(tmp_path, adopt=False)
     findings = ConformanceRunner(tmp_path).run_all()
     assert not [f for f in findings if f.code.startswith("GOV-AUTONOMY-")]
 
 
-def test_adopted_repo_passes_valid_ticket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(_autonomy_checkout()))
+def test_adopted_repo_passes_valid_ticket(tmp_path: Path, autonomy_source: str) -> None:
+    assert autonomy_source
     _init_repo(tmp_path, adopt=True)
     ticket_file = _write_json(tmp_path / "project" / "ticket-123" / "intake.json", _valid_ticket())
     subprocess.run(["git", "-C", str(tmp_path), "add", str(ticket_file)], check=True)
@@ -106,9 +203,9 @@ def test_adopted_repo_passes_valid_ticket(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_adopted_repo_flags_incomplete_and_rejected_tickets(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, autonomy_source: str
 ) -> None:
-    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(_autonomy_checkout()))
+    assert autonomy_source
     _init_repo(tmp_path, adopt=True)
 
     inc = _write_json(tmp_path / "project" / "ticket-200" / "intake.json", _incomplete_ticket("ticket-200"))
@@ -144,9 +241,8 @@ def test_missing_pinned_standard_reports_not_run(tmp_path: Path, monkeypatch: py
 
 
 def test_cli_intake_valid_incomplete_replay_and_correction(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv(SOURCE_ENVIRONMENT, str(_autonomy_checkout()))
     valid_path = _write_json(tmp_path / "valid.json", _valid_ticket("ticket-500", revision=1))
     inc_path = _write_json(tmp_path / "incomplete.json", _incomplete_ticket("ticket-501"))
     fixed_path = _write_json(tmp_path / "corrected.json", _valid_ticket("ticket-501", revision=2))
@@ -154,14 +250,12 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
     bad_op_data["route"]["operation"] = "unknown_op"
     bad_op_path = _write_json(tmp_path / "bad_op.json", bad_op_data)
 
-    # Valid ticket -> exit 0
     assert cli_main(["intake", str(valid_path), "--root", str(tmp_path), "--json"]) == 0
     payload_ok = json.loads(capsys.readouterr().out)
     assert payload_ok["admitted"] is True
     assert payload_ok["grantsAuthority"] is False
-    assert payload_ok["standardRevision"] == AUTONOMY_STANDARD_REVISION
+    assert payload_ok["standardRevision"] == autonomy_source
 
-    # Incomplete ticket -> exit 1 + idempotent replay
     assert cli_main(["intake", str(inc_path), "--root", str(tmp_path), "--json"]) == 1
     first = json.loads(capsys.readouterr().out)["decisions"][0]
     assert first["decision"] == "needs_input"
@@ -172,14 +266,12 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
     assert second["fingerprint"] == first["fingerprint"]
     assert second["reasons"] == first["reasons"]
 
-    # Corrected ticket retaining same ticketId -> exit 0
     assert cli_main(["intake", str(fixed_path), "--root", str(tmp_path), "--json"]) == 0
     fixed = json.loads(capsys.readouterr().out)["decisions"][0]
     assert fixed["admitted"] is True
     assert fixed["ticketId"] == "ticket-501"
     assert fixed["revision"] == 2
 
-    # Known executor with unknown operation -> exit 1 rejected
     assert cli_main(["intake", str(bad_op_path), "--root", str(tmp_path), "--json"]) == 1
     rej = json.loads(capsys.readouterr().out)["decisions"][0]
     assert rej["decision"] == "rejected"

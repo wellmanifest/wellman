@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-30
+
+- Check coding tickets for autonomous work against the `wellmanifest/autonomy` admission contract, pinned to `7858d88` (`ticket-239`, `ticket-243` to `ticket-245`). A ticket without a named consent is held. `wellman check` reports the adoption, and the new intake command reports the decision and its reasons. It never grants permission to run a ticket.
+- `wellman cotutorial run` passes `--command-timeout` on to CoTutorial (`ticket-240`).
+- Accept Planfile 0.1.132 and 0.1.133 in both Planfile exports, with the versions declared in one place (`ticket-242`).
+
 ## [0.29.1] - 2026-12-27
 
 - Fix `wellman check` in repositories that are deployed to Plesk and have not adopted the standard (`ticket-236`). 0.29.0 failed them with `GOV-PLESK-MISSING`; now they only get the `GOV-PLESK-STANDARD-MISSING` warning. Use 0.29.1 instead of 0.29.0.

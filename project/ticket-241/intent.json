@@ -26,7 +26,7 @@
   "conflictsWith": [],
   "integrationTicket": null,
   "delivery": {
-    "acceptedBaseSha": "ab422c311436027fe7b694ec596e3fe59c0154e6",
+    "acceptedBaseSha": "197e97d1153ce1ed8bb3fe7fb1dbbce871ae19c2",
     "targetBranch": "main",
     "outcome": "wellman 0.30.0 is proposed with one version in every source, a recorded source commit, dependencies and qualification.",
     "nonGoals": [

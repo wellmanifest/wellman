@@ -15,6 +15,7 @@ from wellman import __version__
 from wellman.adoption import register
 from wellman.docs_adoption import render_adoption, validate_adoption
 from wellman.local_ci import ensure_default_policy
+from wellman.planfile_adapter import load_planfile_adapter
 from wellman.registry import get_profile, get_standard
 from wellman.repository import RepositoryIdentityError, canonical_repository
 from wellman.runner import ConformanceRunner
@@ -38,9 +39,6 @@ class RepositoryRecord:
     dirty: bool
     manifest: Optional[Dict[str, Any]]
     manifest_error: Optional[str]
-
-
-_SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127", "0.1.129")
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
@@ -1070,27 +1068,16 @@ def _export_selection_backlog(plan, project, context):
 
     try:
         check()
-        import planfile
-
-        if getattr(planfile, "__version__", None) not in _SUPPORTED_PLANFILE_VERSIONS:
-            raise ContractError(
-                f"Unsupported Planfile adapter version; expected one of {', '.join(_SUPPORTED_PLANFILE_VERSIONS)}"
+        Ticket, Store = load_planfile_adapter(
+            (
+                "mutation_lock",
+                "ticket_records",
+                "get_ticket",
+                "_reserve_ids_unlocked",
+                "_create_tickets_bulk_unlocked",
+                "_update_ticket_unlocked",
             )
-        from planfile.core.models import Ticket
-        from planfile.core.store import Store
-
-        for name in (
-            "mutation_lock",
-            "ticket_records",
-            "get_ticket",
-            "_reserve_ids_unlocked",
-            "_create_tickets_bulk_unlocked",
-            "_update_ticket_unlocked",
-        ):
-            if not callable(getattr(Store, name, None)):
-                raise ContractError(
-                    "Unsupported native Planfile store capability: " + name
-                )
+        )
         project = Path(project).absolute()
         for source_root in context["repository_roots"].values():
             source_root = Path(source_root).absolute()

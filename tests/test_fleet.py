@@ -929,6 +929,18 @@ def test_selection_export_native_ids_dedupe_and_no_autonomous_execution(tmp_path
     assert not (target / ".planfile/sync").exists()
 
 
+def test_selection_export_stays_outside_autonomous_admission(tmp_path):
+    intake = pytest.importorskip("planfile.autonomous_intake")
+    Store = pytest.importorskip("planfile.core.store").Store
+    _, target, plan, context = _selection_export_fixture(tmp_path)
+    assert feed_to_planfile(plan, target, selection_context=context)["ok"]
+    tickets = Store(target).list_tickets(sprint="all")
+    assert tickets
+    for ticket in tickets:
+        assert not intake.is_autonomous_coding_ticket(ticket)
+        assert ticket.status == "open" and ticket.execution.state == "pending"
+
+
 @pytest.mark.parametrize("terminal", ["done", "canceled", "failed", "blocked"])
 def test_selection_export_preserves_terminal_key_without_reopening(tmp_path, terminal):
     Store = pytest.importorskip("planfile.core.store").Store

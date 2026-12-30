@@ -28,14 +28,28 @@ if cmd == "self-test":
 if cmd == "validate":
     raise SystemExit(0)
 if cmd == "intake":
-    paths, i = [], 2
+    from datetime import datetime
+    paths, i, at = [], 2, None
     while i < len(sys.argv):
         if sys.argv[i] == "--format":
+            i += 2
+            continue
+        if sys.argv[i] == "--at":
+            at = sys.argv[i + 1]
             i += 2
             continue
         if not sys.argv[i].startswith("--"):
             paths.append(sys.argv[i])
         i += 1
+    eval_at = None
+    if at is not None:
+        try:
+            eval_at = datetime.fromisoformat(at.replace("Z", "+00:00"))
+        except ValueError:
+            eval_at = None
+        if eval_at is None or eval_at.tzinfo is None:
+            print("autonomy-check: error: evaluation time must be an RFC 3339 date-time with offset", file=sys.stderr)
+            raise SystemExit(2)
     failed = False
     for raw in paths:
         recorded = pathlib.Path(raw + ".recorded")
@@ -61,8 +75,14 @@ if cmd == "intake":
             for item in scope:
                 if ".." in str(item).replace("\\\\", "/").split("/"):
                     reasons.append("ESCAPING_SCOPE")
+        consent = doc.get("consent") or {}
+        expires_raw = consent.get("expiresAt")
+        if eval_at is not None and isinstance(expires_raw, str):
+            expires_at = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
+            if expires_at <= eval_at:
+                reasons.append("EXPIRED_CONSENT")
         admitted = not reasons
-        if any(r in ("UNSUPPORTED_OPERATION", "ESCAPING_SCOPE") for r in reasons):
+        if any(r in ("UNSUPPORTED_OPERATION", "ESCAPING_SCOPE", "EXPIRED_CONSENT") for r in reasons):
             decision = "rejected"
         elif missing:
             decision = "needs_input"
@@ -79,6 +99,7 @@ if cmd == "intake":
             "fieldOwners": {},
             "route": route,
             "fingerprint": fp,
+            "draftPlanAllowed": decision != "rejected",
         }, sort_keys=True))
         if not admitted:
             failed = True
@@ -355,3 +376,41 @@ def test_cli_intake_missing_source_returns_exit_2(
     payload = json.loads(capsys.readouterr().out)
     assert payload["status"] == "NOT_RUN"
     assert payload["grantsAuthority"] is False
+
+
+@pytest.mark.parametrize("at,code_expected,admitted,decision,reasons,draft_plan", [
+    ("2026-12-30T11:59:59Z", 0, True, "admitted", [], True),
+    ("2026-12-30T12:00:00Z", 1, False, "rejected", ["EXPIRED_CONSENT"], False),
+    ("2026-12-30T12:00:01Z", 1, False, "rejected", ["EXPIRED_CONSENT"], False),
+])
+def test_cli_intake_at_pins_consent_expiry_deterministically(
+    tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str],
+    at: str, code_expected: int, admitted: bool, decision: str, reasons: list, draft_plan: bool,
+) -> None:
+    document = {
+        **_valid_ticket(),
+        "consent": {"status": "valid", "grantId": "grant-1", "expiresAt": "2026-12-30T12:00:00Z"},
+    }
+    path = _write_json(tmp_path / "intake.json", document)
+    code = cli_main(["intake", str(path), "--root", str(tmp_path), "--at", at, "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    result = payload["decisions"][0]
+    assert code == code_expected
+    assert payload["evaluatedAt"] == at
+    assert result["admitted"] is admitted
+    assert result["decision"] == decision
+    assert result["reasons"] == reasons
+    assert result["draftPlanAllowed"] is draft_plan
+
+
+def test_cli_intake_invalid_at_fails_closed(
+    tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = _write_json(tmp_path / "intake.json", _valid_ticket())
+    code = cli_main(["intake", str(path), "--root", str(tmp_path), "--at", "not-a-timestamp", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 2
+    assert payload["status"] == "NOT_RUN"
+    assert payload["admitted"] is False
+    assert payload["grantsAuthority"] is False
+    assert "RFC 3339" in payload["error"]

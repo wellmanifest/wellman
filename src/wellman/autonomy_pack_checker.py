@@ -98,6 +98,7 @@ def validate_autonomous_ticket_intake(
     paths: Sequence[Path],
     *,
     root: Optional[Path] = None,
+    at: Optional[str] = None,
 ) -> Tuple[int, dict[str, Any]]:
     """Validate autonomous coding ticket files via the pinned autonomy checker."""
     resolve_root = (root or Path.cwd()).resolve()
@@ -120,14 +121,38 @@ def validate_autonomous_ticket_intake(
     resolved_paths = [
         (p if p.is_absolute() else (resolve_root / p)) for p in paths
     ]
+    cmd = [
+        sys.executable,
+        "-B",
+        str("PLACEHOLDER"),
+        "intake",
+        *[str(p) for p in resolved_paths],
+        "--format",
+        "json",
+    ]
+    if at is not None:
+        cmd.extend(["--at", at])
     with tempfile.TemporaryDirectory(prefix="wellman-autonomy-") as folder:
         try:
             unpack_standard(source, AUTONOMY_STANDARD_REVISION, folder, "src", "schemas", "profiles")
             checker = Path(folder) / "src" / "autonomy_check.py"
+            cmd[2] = str(checker)
             done = subprocess.run(
-                [sys.executable, "-B", str(checker), "intake", *[str(p) for p in resolved_paths], "--format", "json"],
+                cmd,
                 capture_output=True, text=True, timeout=_TIMEOUT, check=False,
             )
+            if done.returncode not in (0, 1):
+                detail = done.stderr.strip() or f"Pinned autonomy intake checker failed with exit code {done.returncode}"
+                return 2, {
+                    "schema": "wellman.autonomy-intake/v1",
+                    "standard": "wellmanifest/autonomy",
+                    "standardRevision": AUTONOMY_STANDARD_REVISION,
+                    "grantsAuthority": False,
+                    "admitted": False,
+                    "status": "NOT_RUN",
+                    "error": detail,
+                    "decisions": [],
+                }
             decisions = _parse_json_lines(done.stdout)
         except (OSError, subprocess.SubprocessError, tarfile.TarError, ValueError) as exc:
             return 2, {
@@ -142,7 +167,7 @@ def validate_autonomous_ticket_intake(
             }
 
     admitted = bool(decisions) and all(d.get("admitted") is True for d in decisions) and done.returncode == 0
-    return (0 if admitted else 1), {
+    payload: dict[str, Any] = {
         "schema": "wellman.autonomy-intake/v1",
         "standard": "wellmanifest/autonomy",
         "standardRevision": AUTONOMY_STANDARD_REVISION,
@@ -150,6 +175,9 @@ def validate_autonomous_ticket_intake(
         "admitted": admitted,
         "decisions": decisions,
     }
+    if at is not None:
+        payload["evaluatedAt"] = at
+    return (0 if admitted else 1), payload
 
 
 def _relative_label(root: Path, target: Path) -> str:

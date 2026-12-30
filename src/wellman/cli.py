@@ -996,6 +996,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_intake.add_argument("paths", nargs="+", type=Path, help="Ticket JSON files to validate")
     p_intake.add_argument("--root", type=Path, default=None, help="Repository root for resolving pinned autonomy checkout")
+    p_intake.add_argument(
+        "--at",
+        default=None,
+        help="Evaluate consent expiry at an RFC 3339 date-time with offset (default: now)",
+    )
     p_intake.add_argument("--json", action="store_true", help="Output structured JSON decisions")
     p_intake.set_defaults(func=cmd_intake)
 
@@ -1029,6 +1034,7 @@ def cmd_intake(args: argparse.Namespace) -> int:
     code, payload = validate_autonomous_ticket_intake(
         args.paths,
         root=args.root,
+        at=args.at,
     )
     if args.json:
         print(json.dumps(payload, indent=2, ensure_ascii=False))

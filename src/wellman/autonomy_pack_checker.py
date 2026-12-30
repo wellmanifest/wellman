@@ -13,8 +13,9 @@ from typing import Any, List, Optional, Sequence, Tuple
 from wellman.report_pack_checker import _git, standard_checkout, unpack_standard
 from wellman.validator import Finding
 
-# wellmanifest/autonomy#47 + #45: normative contract and intake admission checker.
-AUTONOMY_STANDARD_REVISION = "25f729512fe3b0998735a69f5346681700b0b972"
+# wellmanifest/autonomy#57: closed intake fields, missingInputs, consent, placeholder
+# criteria and draftPlanAllowed. semcod/planfile must pin the same revision.
+AUTONOMY_STANDARD_REVISION = "08d37aac445ef539aa0f2990c851ec10def05a84"
 SOURCE_ENVIRONMENT = "WELLMAN_AUTONOMY_ROOT"
 AUTONOMY_MANIFEST_CANDIDATES = (
     ".governance/autonomy.json",

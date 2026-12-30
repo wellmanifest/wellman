@@ -38,6 +38,12 @@ if cmd == "intake":
         i += 1
     failed = False
     for raw in paths:
+        recorded = pathlib.Path(raw + ".recorded")
+        if recorded.is_file():
+            answer = json.loads(recorded.read_text(encoding="utf-8"))
+            print(json.dumps(answer))
+            failed = failed or not answer["admitted"]
+            continue
         doc = json.loads(pathlib.Path(raw).read_text(encoding="utf-8"))
         reasons, missing = [], []
         route = doc.get("route") or {}
@@ -276,6 +282,47 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
     rej = json.loads(capsys.readouterr().out)["decisions"][0]
     assert rej["decision"] == "rejected"
     assert "UNSUPPORTED_OPERATION" in rej["reasons"]
+
+
+@pytest.mark.parametrize("changes, decision, reasons, draft_plan", [
+    ({}, "admitted", [], True),
+    ({"consent": {"status": "valid"}}, "admitted", [], True),
+    ({"successCriteria": ["The TBD label is removed"]}, "admitted", [], True),
+    ({"scope": None}, "needs_input", ["MISSING_SCOPE"], True),
+    ({"successCriteria": ["TBD"]}, "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"successCriteria": ["Declares no bounded acceptance; owner input is required"]},
+     "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"missingInputs": [{"field": "successCriteria", "code": "MISSING_SUCCESS_CRITERIA"}]},
+     "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"consent": {"status": "missing"}}, "needs_input", ["MISSING_CONSENT"], False),
+    ({"consent": {"status": "revoked"}}, "rejected", ["REVOKED_CONSENT"], False),
+    ({"schema": None}, "rejected", ["MISSING_SCHEMA"], False),
+    ({"note": "x"}, "rejected", ["UNKNOWN_FIELD"], False),
+    ({"ticketId": None, "ticket_id": "ticket-1"}, "rejected",
+     ["MISSING_TICKET_ID", "UNKNOWN_FIELD"], False),
+])
+def test_cli_intake_applies_the_pinned_contract(
+    tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str],
+    changes: dict, decision: str, reasons: list, draft_plan: bool,
+) -> None:
+    """The real pinned checker decides when it is available.
+
+    Elsewhere the stub answers with the decision recorded here, so the test still
+    proves that Wellman passes it on unchanged with the right exit code.
+    """
+    document = {key: value for key, value in {**_valid_ticket(), **changes}.items() if value is not None}
+    path = _write_json(tmp_path / "intake.json", document)
+    if autonomy_source != AUTONOMY_STANDARD_REVISION:
+        _write_json(tmp_path / "intake.json.recorded", {
+            "admitted": decision == "admitted", "decision": decision,
+            "reasons": reasons, "draftPlanAllowed": draft_plan,
+        })
+
+    code = cli_main(["intake", str(path), "--root", str(tmp_path), "--json"])
+    result = json.loads(capsys.readouterr().out)["decisions"][0]
+    assert code == (0 if decision == "admitted" else 1)
+    assert (result["decision"], result["reasons"]) == (decision, reasons)
+    assert result["draftPlanAllowed"] is draft_plan
 
 
 def test_cli_intake_missing_source_returns_exit_2(

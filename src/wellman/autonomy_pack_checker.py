@@ -13,9 +13,9 @@ from typing import Any, List, Optional, Sequence, Tuple
 from wellman.report_pack_checker import _git, standard_checkout, unpack_standard
 from wellman.validator import Finding
 
-# wellmanifest/autonomy#57 and #60: closed intake fields, missingInputs, consent, placeholder
+# wellmanifest/autonomy#57, #60 and #62: closed intake fields, missingInputs, consent, placeholder
 # criteria and draftPlanAllowed. semcod/planfile must pin the same revision.
-AUTONOMY_STANDARD_REVISION = "6322818db1dbdfc871f61b9a73f23c10e2deddc6"
+AUTONOMY_STANDARD_REVISION = "7858d8812bb4f46acc6c3677f31424e458195f58"
 SOURCE_ENVIRONMENT = "WELLMAN_AUTONOMY_ROOT"
 AUTONOMY_MANIFEST_CANDIDATES = (
     ".governance/autonomy.json",

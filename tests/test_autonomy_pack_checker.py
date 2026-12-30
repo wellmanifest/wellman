@@ -278,6 +278,39 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
     assert "UNSUPPORTED_OPERATION" in rej["reasons"]
 
 
+@pytest.mark.parametrize("changes, decision, reasons, draft_plan", [
+    ({}, "admitted", [], True),
+    ({"consent": {"status": "valid"}}, "admitted", [], True),
+    ({"successCriteria": ["The TBD label is removed"]}, "admitted", [], True),
+    ({"scope": None}, "needs_input", ["MISSING_SCOPE"], True),
+    ({"successCriteria": ["TBD"]}, "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"successCriteria": ["Declares no bounded acceptance; owner input is required"]},
+     "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"missingInputs": [{"field": "successCriteria", "code": "MISSING_SUCCESS_CRITERIA"}]},
+     "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"consent": {"status": "missing"}}, "needs_input", ["MISSING_CONSENT"], False),
+    ({"consent": {"status": "revoked"}}, "rejected", ["REVOKED_CONSENT"], False),
+    ({"schema": None}, "rejected", ["MISSING_SCHEMA"], False),
+    ({"note": "x"}, "rejected", ["UNKNOWN_FIELD"], False),
+    ({"ticketId": None, "ticket_id": "ticket-1"}, "rejected",
+     ["MISSING_TICKET_ID", "UNKNOWN_FIELD"], False),
+])
+def test_cli_intake_applies_the_pinned_contract(
+    tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str],
+    changes: dict, decision: str, reasons: list, draft_plan: bool,
+) -> None:
+    if autonomy_source != AUTONOMY_STANDARD_REVISION:
+        pytest.skip("wellmanifest/autonomy with the pinned revision is not available")
+    document = {key: value for key, value in {**_valid_ticket(), **changes}.items() if value is not None}
+    path = _write_json(tmp_path / "intake.json", document)
+
+    code = cli_main(["intake", str(path), "--root", str(tmp_path), "--json"])
+    result = json.loads(capsys.readouterr().out)["decisions"][0]
+    assert code == (0 if decision == "admitted" else 1)
+    assert (result["decision"], result["reasons"]) == (decision, reasons)
+    assert result["draftPlanAllowed"] is draft_plan
+
+
 def test_cli_intake_missing_source_returns_exit_2(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

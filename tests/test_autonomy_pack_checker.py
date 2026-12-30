@@ -149,6 +149,7 @@ def _valid_ticket(ticket_id: str = "ticket-123", revision: int = 1) -> dict:
         "goal": "Validate autonomous coding ticket admission through wellman",
         "scope": ["src/wellman/autonomy_pack_checker.py", "tests/test_autonomy_pack_checker.py"],
         "successCriteria": ["pytest tests/test_autonomy_pack_checker.py passes"],
+        "consent": {"status": "valid", "grantId": "grant-1"},
     }
 
 
@@ -286,7 +287,9 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
 
 @pytest.mark.parametrize("changes, decision, reasons, draft_plan", [
     ({}, "admitted", [], True),
-    ({"consent": {"status": "valid"}}, "admitted", [], True),
+    ({"consent": None}, "needs_input", ["MISSING_CONSENT"], True),
+    ({"consent": {"status": "valid"}}, "needs_input", ["MISSING_CONSENT"], True),
+    ({"consent": None, "scope": None}, "needs_input", ["MISSING_CONSENT", "MISSING_SCOPE"], True),
     ({"successCriteria": ["The TBD label is removed"]}, "admitted", [], True),
     ({"scope": None}, "needs_input", ["MISSING_SCOPE"], True),
     ({"successCriteria": ["TBD"]}, "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
@@ -295,12 +298,13 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
     ({"successCriteria": ["Issue 'Fix the gate' declares no bounded acceptance; owner input is "
                           "required before this envelope becomes plannable work."]},
      "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
-    ({"consent": {"status": "valid", "expiresAt": "2020-01-01T00:00:00Z"}},
+    ({"consent": {"status": "valid", "grantId": "grant-1", "expiresAt": "2020-01-01T00:00:00Z"}},
      "rejected", ["EXPIRED_CONSENT"], False),
-    ({"consent": {"status": "valid", "expiresAt": "2999-01-01T00:00:00Z"}}, "admitted", [], True),
+    ({"consent": {"status": "valid", "grantId": "grant-1", "expiresAt": "2999-01-01T00:00:00Z"}},
+     "admitted", [], True),
     ({"missingInputs": [{"field": "successCriteria", "code": "MISSING_SUCCESS_CRITERIA"}]},
      "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
-    ({"consent": {"status": "missing"}}, "needs_input", ["MISSING_CONSENT"], False),
+    ({"consent": {"status": "missing"}}, "needs_input", ["MISSING_CONSENT"], True),
     ({"consent": {"status": "revoked"}}, "rejected", ["REVOKED_CONSENT"], False),
     ({"schema": None}, "rejected", ["MISSING_SCHEMA"], False),
     ({"note": "x"}, "rejected", ["UNKNOWN_FIELD"], False),

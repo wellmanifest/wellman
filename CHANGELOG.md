@@ -4,7 +4,7 @@
 
 ## [0.30.0] - 2026-12-30
 
-- Check coding tickets for autonomous work against the `wellmanifest/autonomy` admission contract, pinned to `6322818` (`ticket-239`, `ticket-243`, `ticket-244`). `wellman check` reports the adoption, and the new intake command reports the decision and its reasons. It never grants permission to run a ticket.
+- Check coding tickets for autonomous work against the `wellmanifest/autonomy` admission contract, pinned to `7858d88` (`ticket-239`, `ticket-243` to `ticket-245`). A ticket without a named consent is held. `wellman check` reports the adoption, and the new intake command reports the decision and its reasons. It never grants permission to run a ticket.
 - `wellman cotutorial run` passes `--command-timeout` on to CoTutorial (`ticket-240`).
 - Accept Planfile 0.1.132 and 0.1.133 in both Planfile exports, with the versions declared in one place (`ticket-242`).
 

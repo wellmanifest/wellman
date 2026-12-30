@@ -12,6 +12,7 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 
+from wellman.planfile_adapter import load_planfile_adapter
 from wellman.selection_contracts import ContractError, payload_digest
 from wellman.selection_plan import assert_repository_current
 from wellman.ssot import analyze_ssot
@@ -21,14 +22,11 @@ QUEUE = "wellman-ssot-review"
 TOOL = "wellman.ssot-analysis"
 
 
-_SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127", "0.1.129")
-
-
 def export_ssot_backlog(observation, declarations, project, *, context):
     """Return a local export receipt, preserving terminal and owned tickets.
 
-    Requires optional Planfile 0.1.126, 0.1.127 or 0.1.129. Live source/index/adoption and all saved
-    artifact hashes are verified before and after waiting for its mutation lock.
+    Requires a Planfile version listed in ``wellman.planfile_adapter``.
+    Live source/index/adoption and all saved artifact hashes are verified before and after waiting for its mutation lock.
     Stable keys bind repository/component identities and domain contract/finding,
     while refreshed analysis digests stay in source.context. No source mutation,
     remote effect or executable action is performed. Errors return ok=False.
@@ -77,27 +75,16 @@ def export_ssot_backlog(observation, declarations, project, *, context):
 
         analysis = analyze_ssot(observation, declarations)
         check()
-        import planfile
-
-        if getattr(planfile, "__version__", None) not in _SUPPORTED_PLANFILE_VERSIONS:
-            raise ContractError(
-                f"Unsupported Planfile adapter version; expected one of {', '.join(_SUPPORTED_PLANFILE_VERSIONS)}"
+        Ticket, Store = load_planfile_adapter(
+            (
+                "mutation_lock",
+                "ticket_records",
+                "get_ticket",
+                "_next_id_unlocked",
+                "_create_ticket_unlocked",
+                "_update_ticket_unlocked",
             )
-        from planfile.core.models import Ticket
-        from planfile.core.store import Store
-
-        for name in (
-            "mutation_lock",
-            "ticket_records",
-            "get_ticket",
-            "_next_id_unlocked",
-            "_create_ticket_unlocked",
-            "_update_ticket_unlocked",
-        ):
-            if not callable(getattr(Store, name, None)):
-                raise ContractError(
-                    "Unsupported native Planfile store capability: " + name
-                )
+        )
 
         components = {c["id"]: c["repository_id"] for c in observation["components"]}
         records = {r["id"]: r for r in declarations["records"]}

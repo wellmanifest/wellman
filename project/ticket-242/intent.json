@@ -1,0 +1,97 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-242",
+  "summary": "Accept Planfile 0.1.132 and 0.1.133 in the export adapters",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "regression"
+  },
+  "allowedPaths": [
+    "project/ticket-242/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/fleet.py",
+    "src/wellman/planfile_adapter.py",
+    "src/wellman/ssot_backlog.py",
+    "tests/test_fleet.py",
+    "tests/test_planfile_adapter.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "ab422c311436027fe7b694ec596e3fe59c0154e6",
+    "targetBranch": "main",
+    "outcome": "Both Planfile exports accept the qualified versions 0.1.132 and 0.1.133 from one declaration and still refuse unknown versions.",
+    "nonGoals": [
+      "Publishing or installing Wellman or Planfile.",
+      "Changing what the exports write."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 30,
+    "budgets": {
+      "maxImplementationFiles": 5,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Keep the version list and capability check in one internal module used by both exports.",
+      "components": [
+        {
+          "name": "planfile-export-adapter",
+          "paths": [
+            "src/wellman/fleet.py",
+            "src/wellman/planfile_adapter.py",
+            "src/wellman/ssot_backlog.py",
+            "tests/test_fleet.py",
+            "tests/test_planfile_adapter.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit. Stored tickets are not migrated."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "./project/governance-check.sh",
+          "pytest -q"
+        ],
+        "evidence": "project/ticket-242/README.md"
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh",
+          "pytest -q"
+        ],
+        "evidence": "project/ticket-242/README.md"
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh",
+          "pytest -q"
+        ],
+        "evidence": "project/ticket-242/README.md"
+      }
+    ]
+  }
+}

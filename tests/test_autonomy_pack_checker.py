@@ -292,6 +292,12 @@ def test_cli_intake_valid_incomplete_replay_and_correction(
     ({"successCriteria": ["TBD"]}, "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
     ({"successCriteria": ["Declares no bounded acceptance; owner input is required"]},
      "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"successCriteria": ["Issue 'Fix the gate' declares no bounded acceptance; owner input is "
+                          "required before this envelope becomes plannable work."]},
+     "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
+    ({"consent": {"status": "valid", "expiresAt": "2020-01-01T00:00:00Z"}},
+     "rejected", ["EXPIRED_CONSENT"], False),
+    ({"consent": {"status": "valid", "expiresAt": "2999-01-01T00:00:00Z"}}, "admitted", [], True),
     ({"missingInputs": [{"field": "successCriteria", "code": "MISSING_SUCCESS_CRITERIA"}]},
      "needs_input", ["MISSING_SUCCESS_CRITERIA"], False),
     ({"consent": {"status": "missing"}}, "needs_input", ["MISSING_CONSENT"], False),

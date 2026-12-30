@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-30
+
+- Accept Planfile 0.1.134 in both Planfile exports (`ticket-248`). 0.30.0 refuses this version.
+- `wellman intake --at` passes an RFC 3339 evaluation time to the check (`ticket-247`).
+
 ## [0.30.0] - 2026-12-30
 
 - Check coding tickets for autonomous work against the `wellmanifest/autonomy` admission contract, pinned to `7858d88` (`ticket-239`, `ticket-243` to `ticket-245`). A ticket without a named consent is held. `wellman check` reports the adoption, and the new intake command reports the decision and its reasons. It never grants permission to run a ticket.

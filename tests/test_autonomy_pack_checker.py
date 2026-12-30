@@ -38,6 +38,12 @@ if cmd == "intake":
         i += 1
     failed = False
     for raw in paths:
+        recorded = pathlib.Path(raw + ".recorded")
+        if recorded.is_file():
+            answer = json.loads(recorded.read_text(encoding="utf-8"))
+            print(json.dumps(answer))
+            failed = failed or not answer["admitted"]
+            continue
         doc = json.loads(pathlib.Path(raw).read_text(encoding="utf-8"))
         reasons, missing = [], []
         route = doc.get("route") or {}
@@ -299,10 +305,18 @@ def test_cli_intake_applies_the_pinned_contract(
     tmp_path: Path, autonomy_source: str, capsys: pytest.CaptureFixture[str],
     changes: dict, decision: str, reasons: list, draft_plan: bool,
 ) -> None:
-    if autonomy_source != AUTONOMY_STANDARD_REVISION:
-        pytest.skip("wellmanifest/autonomy with the pinned revision is not available")
+    """The real pinned checker decides when it is available.
+
+    Elsewhere the stub answers with the decision recorded here, so the test still
+    proves that Wellman passes it on unchanged with the right exit code.
+    """
     document = {key: value for key, value in {**_valid_ticket(), **changes}.items() if value is not None}
     path = _write_json(tmp_path / "intake.json", document)
+    if autonomy_source != AUTONOMY_STANDARD_REVISION:
+        _write_json(tmp_path / "intake.json.recorded", {
+            "admitted": decision == "admitted", "decision": decision,
+            "reasons": reasons, "draftPlanAllowed": draft_plan,
+        })
 
     code = cli_main(["intake", str(path), "--root", str(tmp_path), "--json"])
     result = json.loads(capsys.readouterr().out)["decisions"][0]

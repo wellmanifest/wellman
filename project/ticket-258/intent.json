@@ -1,0 +1,82 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-258",
+  "summary": "Skip legacy wellmanifest.manifest/v1 without ticket contract in bundled worktree overlap check",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-258/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/_bundled/worktree_overlap_check.py",
+    "tests/test_worktree_overlap_manifest.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "bbb8e60da1411b923548757f1d26600b437614e4",
+    "targetBranch": "main",
+    "outcome": "Bundled worktree_overlap_check.py skips legacy wellmanifest.manifest/v1 manifests without a ticket contract (#692 parity), eliminating false GOV-WORKTREE-OVERLAP-003 errors while keeping malformed ticket contracts failing closed.",
+    "nonGoals": [
+      "Do not perform a full 1169-line vendoring sync of worktree_overlap_check.py",
+      "Do not weaken validation for malformed ticket contracts or other schemas",
+      "Do not publish a Wellman release"
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Port the exact wellmanifest/new-project#692 guard in active_statuses() so only schema == wellmanifest.manifest/v1 without a ticket key is skipped.",
+      "components": [
+        {
+          "name": "bundled-worktree-overlap-check",
+          "paths": [
+            "src/wellman/_bundled/worktree_overlap_check.py",
+            "tests/test_worktree_overlap_manifest.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_worktree_overlap_manifest.py"
+        ],
+        "evidence": "Legacy wellmanifest.manifest/v1 without ticket returns an empty scope set."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q tests/test_worktree_overlap_manifest.py"
+        ],
+        "evidence": "Malformed ticket contracts and non-v1 schemas without ticket continue raising AuditError."
+      }
+    ]
+  }
+}

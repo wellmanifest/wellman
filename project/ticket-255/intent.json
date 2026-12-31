@@ -1,0 +1,72 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-255",
+  "summary": "Describe scratch removal in the execution profile",
+  "workstream": "integration",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P3",
+    "origin": "health"
+  },
+  "allowedPaths": [
+    "project/ticket-255/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "docs/information/project-execution.md"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "da615b060dfd7e9bb0c1faebc7dc0fc41b54b7f6",
+    "targetBranch": "main",
+    "outcome": "The execution profile says when wellman run removes its own scratch and how to keep it.",
+    "nonGoals": [
+      "Changing the launcher.",
+      "Defining retention of older run state."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 1,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Update the existing canonical document; do not add a second one.",
+      "components": [
+        {
+          "name": "execution-profile-document",
+          "paths": [
+            "docs/information/project-execution.md"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the ticket-255 commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "./project/governance-check.sh"
+        ],
+        "evidence": "The document matches src/wellman/execution.py and the governance check passes."
+      }
+    ]
+  }
+}

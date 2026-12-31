@@ -3,19 +3,22 @@
   "schema": "wellmanifest.docs/document/v1",
   "id": "project-execution",
   "kind": "information",
-  "version": 1,
+  "version": 2,
   "title": "Project-bound Python execution and enforcement boundaries",
   "status": "proposed",
   "owner": "wellmanifest/wellman",
   "created": "2026-10-20",
-  "updated": "2026-10-20",
-  "review_after": "2026-11-20",
+  "updated": "2026-12-31",
+  "review_after": "2027-01-31",
   "source_revision": "70edd469cbea3e417baafe6af78566bd06d34eb6",
+  "scope": "repository",
   "affected_repositories": ["wellmanifest/wellman", "paxlet-com/willman"],
   "evidence": [
     "repo://wellmanifest/wellman@00424b09c919c757442874f040a7848370776221/src/wellman/execution.py",
     "repo://wellmanifest/wellman@00424b09c919c757442874f040a7848370776221/tests/test_execution.py",
-    "https://github.com/wellmanifest/new-project/issues/501"
+    "https://github.com/wellmanifest/new-project/issues/501",
+    "repo://wellmanifest/wellman@1d0466e48a0e0a68176238b9278d1affdd52ba2d/src/wellman/execution.py",
+    "repo://wellmanifest/wellman@1d0466e48a0e0a68176238b9278d1affdd52ba2d/tests/test_execution.py"
   ]
 }
 ---
@@ -57,6 +60,9 @@ The invoking Wellman runtime must itself be the expected reviewed version.
 creating run state. It probes the selected Python environment to establish
 its actual prefix; it is not a promise to execute no subprocesses.
 
+<!-- docs:section content -->
+## Requirements
+
 The profile requires:
 
 1. **Checkout identity.** Resolve nested requests to the actual Git checkout;
@@ -89,8 +95,15 @@ The profile requires:
    `context.json` records checkout, primary, HEAD, interpreter, environment,
    scratch, command digest, timestamps and result. Dirty source is explicitly
    unverified. Do not put raw command arguments, provider output or environment
-   secrets in this context receipt. Retention requires a separate owner policy;
-   successful execution does not authorize deleting unknown run state.
+   secrets in this context receipt.
+8. **Own scratch after a passing test run.** When the command is pytest and it
+   exits with 0, the launcher removes the `tmp/` directory that it created for
+   this run. A failed test run and any other command keep it, and `--keep-tmp`
+   keeps it for a passing test run too. `context.json` records the result in
+   `tmpdir_state`: `removed`, `kept` or `incomplete` (some files could not be
+   removed). The run record and tool caches stay. The launcher never removes
+   another run's files; retention of older run state requires a separate owner
+   policy.
 
 For intentional same-project reuse from a linked checkout:
 
@@ -174,3 +187,15 @@ the launcher, with explicit same-project primary-venv reuse and scratch below
 that ticket's checkout. This proves those invocations; it does not prove that
 all Willman, IDE, shell or OneDev launches already use this profile. Source
 publication and deployed runtime enrollment must each retain their own evidence.
+
+Removal of a passing test run's own scratch (item 8) was added by
+[Wellman PR #280](https://github.com/wellmanifest/wellman/pull/280). Its
+regression cases cover failed test runs, other commands, `--keep-tmp`, links
+that point outside the scratch and files of other runs.
+
+<!-- docs:section next_actions -->
+## Next actions
+
+- The owner decides on a retention policy for older and failed run state.
+- Executors that should use this profile enroll separately; see
+  [new-project #501](https://github.com/wellmanifest/new-project/issues/501).

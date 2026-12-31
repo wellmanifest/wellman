@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.30.2] - 2026-12-31
+
+- Accept Planfile 0.1.136 in both Planfile exports (`ticket-250`). 0.30.1 refuses this version.
+
 ## [0.30.1] - 2026-12-30
 
 - Accept Planfile 0.1.134 in both Planfile exports (`ticket-248`). 0.30.0 refuses this version.

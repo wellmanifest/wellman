@@ -12,7 +12,7 @@
   "review_after": "2027-01-31",
   "source_revision": "70edd469cbea3e417baafe6af78566bd06d34eb6",
   "scope": "repository",
-  "affected_repositories": ["wellmanifest/wellman"],
+  "affected_repositories": ["wellmanifest/wellman", "paxlet-com/willman"],
   "evidence": [
     "repo://wellmanifest/wellman@00424b09c919c757442874f040a7848370776221/src/wellman/execution.py",
     "repo://wellmanifest/wellman@00424b09c919c757442874f040a7848370776221/tests/test_execution.py",

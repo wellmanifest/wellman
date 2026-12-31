@@ -29,8 +29,8 @@
       "Changing the launcher.",
       "Defining retention of older run state."
     ],
-    "complexity": "XS",
-    "estimatedMinutes": 15,
+    "complexity": "S",
+    "estimatedMinutes": 25,
     "budgets": {
       "maxImplementationFiles": 1,
       "maxAffectedComponents": 1,

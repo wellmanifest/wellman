@@ -1,0 +1,82 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-256",
+  "summary": "Accept completed worktree leases written before the lease schema",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-256/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/catalog_pack_checkers.py",
+    "tests/test_catalog_pack_checkers.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "bb1800643ca8240bed6338b82be158f5f7cb33c4",
+    "targetBranch": "main",
+    "outcome": "Finished worktree leases from before the lease schema no longer make the authority-lifecycle check fail.",
+    "nonGoals": [
+      "Accept an unfinished legacy lease",
+      "Rewrite or delete lease files",
+      "Publish a Wellman release"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Skip a finished record only when its branch, worktree and file name the same ticket. Skipped records still do not count as an authority document.",
+      "components": [
+        {
+          "name": "authority-lifecycle-check",
+          "paths": [
+            "src/wellman/catalog_pack_checkers.py",
+            "tests/test_catalog_pack_checkers.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_catalog_pack_checkers.py"
+        ],
+        "evidence": "Released and pruned records bound to one ticket are skipped."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q tests/test_catalog_pack_checkers.py"
+        ],
+        "evidence": "Active, unbound and unknown-schema records stay errors; skipped records alone do not satisfy the standard."
+      }
+    ]
+  }
+}

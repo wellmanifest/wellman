@@ -82,6 +82,30 @@ _WORKTREE_LEASE_SCHEMAS = frozenset({"wellmanifest.worktrees/v5", "wellmanifest.
 _FOREIGN_WORKTREE_LEASE_RE = re.compile(r"^(?!wellmanifest\.)[a-z0-9][a-z0-9.-]*\.(?:[a-z0-9-]+-)?worktree-lease/v[1-9][0-9]*$")
 
 
+_COMPLETED_LEASE_STATES = frozenset({"released", "pruned", "complete", "completed", "merged"})
+
+
+def _is_completed_legacy_lease(doc: dict, path: Path) -> bool:
+    """A finished worktree lease from before the lease schema had a fixed form.
+
+    It grants nothing, so it is history and not an authority document. The branch, the worktree
+    and the file must name the same ticket; an unfinished record stays an error.
+    """
+    schema = doc.get("schema")
+    if schema is not None and not (isinstance(schema, str) and _FOREIGN_WORKTREE_LEASE_RE.match(schema)):
+        return False
+    match = re.fullmatch(r"ticket-([0-9]{3,})--([a-z0-9][a-z0-9-]*)", path.stem)
+    worktree = doc.get("worktree", doc.get("worktreePath"))
+    return (
+        match is not None
+        and doc.get("status") in _COMPLETED_LEASE_STATES
+        and doc.get("phase", "released") in _COMPLETED_LEASE_STATES
+        and doc.get("branch") == f"ticket/{match[1]}-{match[2]}"
+        and isinstance(worktree, str)
+        and Path(worktree).name == path.stem
+    )
+
+
 def _is_worktree_lease_record(doc: dict) -> bool:
     schema = doc.get("schema")
     if schema in _WORKTREE_LEASE_SCHEMAS:
@@ -256,7 +280,9 @@ def check_authority_lifecycle(root: Path) -> List[Finding]:
             continue
 
         schema = doc.get("schema")
-        if (path.parent == lease_dir or source != root) and _is_worktree_lease_record(doc):
+        if (path.parent == lease_dir or source != root) and (
+            _is_worktree_lease_record(doc) or _is_completed_legacy_lease(doc, path)
+        ):
             skipped += 1
             continue
         if linked and path == linked[1] and (

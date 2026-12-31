@@ -44,6 +44,8 @@ def docs_repository(tmp_path):
      "76cbcea711557c2929bc7c1373bb81d0740128bb154bf22221e47526d2bb4351"),
     ("3c44d73f5c8c80d4db7c46777b9fc82439343d3f",
      "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"),
+    ("646a4917d1c9dc58c57310507cfb165e5c9b652f",
+     "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"),
 ])
 def test_published_docs_adoption_is_preserved(docs_repository, revision, digest):
     path = docs_repository / ".governance/docs.json"
@@ -63,10 +65,14 @@ def test_published_docs_adoption_is_preserved(docs_repository, revision, digest)
     {"policy_sha256": "0" * 64},
     {"source_revision": "19efafbeb18923cfd51cc69bd519330488500137"},
     {"source_revision": "3c44d73f5c8c80d4db7c46777b9fc82439343d3f"},
+    {"source_revision": "646a4917d1c9dc58c57310507cfb165e5c9b652f"},
     {"policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"},
     # The unlisted parent of docs#33 carries the same policy bytes.
     {"source_revision": "d9b7e2b8468063a8ea5b3a75e671740f7a2ee725",
      "policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"},
+    {"source_revision": "646a4917d1c9dc58c57310507cfb165e5c9b652f",
+     "policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239",
+     "repository": "acme/other"},
     {"source_revision": "3c44d73f5c8c80d4db7c46777b9fc82439343d3f",
      "policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239",
      "repository": "acme/other"},

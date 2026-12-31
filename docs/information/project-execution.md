@@ -11,7 +11,8 @@
   "updated": "2026-12-31",
   "review_after": "2027-01-31",
   "source_revision": "70edd469cbea3e417baafe6af78566bd06d34eb6",
-  "affected_repositories": ["wellmanifest/wellman", "paxlet-com/willman"],
+  "scope": "repository",
+  "affected_repositories": ["wellmanifest/wellman"],
   "evidence": [
     "repo://wellmanifest/wellman@00424b09c919c757442874f040a7848370776221/src/wellman/execution.py",
     "repo://wellmanifest/wellman@00424b09c919c757442874f040a7848370776221/tests/test_execution.py",
@@ -58,6 +59,9 @@ The invoking Wellman runtime must itself be the expected reviewed version.
 `--dry-run` checks admission without launching the requested command or
 creating run state. It probes the selected Python environment to establish
 its actual prefix; it is not a promise to execute no subprocesses.
+
+<!-- docs:section content -->
+## Requirements
 
 The profile requires:
 
@@ -188,3 +192,10 @@ Removal of a passing test run's own scratch (item 8) was added by
 [Wellman PR #280](https://github.com/wellmanifest/wellman/pull/280). Its
 regression cases cover failed test runs, other commands, `--keep-tmp`, links
 that point outside the scratch and files of other runs.
+
+<!-- docs:section next_actions -->
+## Next actions
+
+- The owner decides on a retention policy for older and failed run state.
+- Executors that should use this profile enroll separately; see
+  [new-project #501](https://github.com/wellmanifest/new-project/issues/501).

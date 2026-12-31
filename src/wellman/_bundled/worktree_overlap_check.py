@@ -631,8 +631,17 @@ def active_statuses(root: Path) -> set[str]:
             continue
         try:
             value = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            raise AuditError(f"ticket status registry is invalid: {error}") from error
+        # An exact legacy Wellman scaffold manifest predates the ticket contract
+        # and stays the primary's committed state until its first adoption
+        # merges (#692). It contributes no ticket scopes, like an absent file;
+        # a declared but malformed ticket contract still fails closed below.
+        if isinstance(value, dict) and value.get("schema") == "wellmanifest.manifest/v1" and "ticket" not in value:
+            continue
+        try:
             statuses = value["ticket"]["activeStatuses"]
-        except (OSError, json.JSONDecodeError, KeyError, TypeError) as error:
+        except (KeyError, TypeError) as error:
             raise AuditError(f"ticket status registry is invalid: {error}") from error
         if not isinstance(statuses, list) or not statuses or not all(
             isinstance(item, str) and item for item in statuses

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.30.3] - 2026-12-31
+
+- Accept Planfile 0.1.137 in both Planfile exports (`ticket-252`). 0.30.2 refuses this version.
+- `wellman run` removes the `tmp` directory of its own run after pytest passes (`ticket-253`). Failed runs and other commands keep it, and `--keep-tmp` keeps it for a passing run.
+
 ## [0.30.2] - 2026-12-31
 
 - Accept Planfile 0.1.136 in both Planfile exports (`ticket-250`). 0.30.1 refuses this version.

@@ -1,0 +1,75 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-252",
+  "summary": "Accept Planfile 0.1.137 in the Planfile exports",
+  "workstream": "application",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-252/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/planfile_adapter.py",
+    "tests/test_planfile_adapter.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "d66d4818142896b9be6fb388ac6d285cd1a313ad",
+    "targetBranch": "main",
+    "outcome": "Both Planfile exports accept 0.1.137 and still refuse unknown versions.",
+    "nonGoals": [
+      "Publishing or installing Wellman or Planfile.",
+      "Changing what the exports write."
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add the qualified version to the existing list.",
+      "components": [
+        {
+          "name": "planfile-export-adapter",
+          "paths": [
+            "src/wellman/planfile_adapter.py",
+            "tests/test_planfile_adapter.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "./project/governance-check.sh",
+          "pytest -q"
+        ],
+        "evidence": "project/ticket-252/README.md"
+      }
+    ]
+  }
+}

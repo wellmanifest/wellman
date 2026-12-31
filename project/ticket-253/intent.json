@@ -1,0 +1,83 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-253",
+  "summary": "Remove test scratch after a successful wellman run",
+  "workstream": "application",
+  "classification": {
+    "kind": "FEATURE",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-253/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/execution.py",
+    "tests/test_execution.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "d66d4818142896b9be6fb388ac6d285cd1a313ad",
+    "targetBranch": "main",
+    "outcome": "A passing pytest run started by wellman run removes its own tmp directory, so test leftovers no longer accumulate.",
+    "nonGoals": [
+      "Removing scratch of earlier or failed runs, or of commands other than pytest.",
+      "Removing run records or tool caches."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 1,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "The launcher removes only the directory it created, only after pytest exits with 0, and records the result; --keep-tmp keeps it.",
+      "components": [
+        {
+          "name": "project-execution",
+          "paths": [
+            "src/wellman/execution.py",
+            "tests/test_execution.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [
+        "wellman run accepts --keep-tmp; context.json has tmpdir_state."
+      ],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the ticket-253 commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "pytest -q tests/test_execution.py"
+        ],
+        "evidence": "A passing suite removes its own scratch; links and other runs stay."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "pytest -q tests/test_execution.py"
+        ],
+        "evidence": "Failed suites, other commands and --keep-tmp keep the scratch."
+      }
+    ]
+  }
+}

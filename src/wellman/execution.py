@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -177,7 +178,20 @@ def _private_run(cache):
     return run
 
 
-def execute(requested, arguments, *, allow_primary=False, dry_run=False):
+def _discard_test_scratch(command, scratch):
+    """Remove this run's own tmp after a passing pytest; report what is left.
+
+    Test leftovers have no reader once the suite passed. A failed suite keeps
+    them for diagnosis, and other commands may leave output there on purpose.
+    """
+    if command[1:3] != ["-m", "pytest"]:
+        return "kept"
+    # rmtree refuses a symlink and never follows links below the directory.
+    shutil.rmtree(scratch, ignore_errors=True)
+    return "incomplete" if os.path.lexists(scratch) else "removed"
+
+
+def execute(requested, arguments, *, allow_primary=False, dry_run=False, keep_tmp=False):
     """Launch in the admitted checkout; preserve the real child's exit status."""
     context, command = prepare(requested, arguments, allow_primary=allow_primary)
     if dry_run:
@@ -202,6 +216,10 @@ def execute(requested, arguments, *, allow_primary=False, dry_run=False):
         result = subprocess.run(command, cwd=context["checkout"], env=environment, check=False)
         context.update(status="succeeded" if result.returncode == 0 else "failed",
                        exit_code=result.returncode)
+        if result.returncode == 0 and not keep_tmp:
+            context["tmpdir_state"] = _discard_test_scratch(command, run / "tmp")
+        else:
+            context["tmpdir_state"] = "kept"
         return result.returncode if result.returncode >= 0 else 128 - result.returncode
     except BaseException:
         context["status"] = "interrupted"
@@ -217,6 +235,9 @@ def add_parser(subparsers):
     parser.add_argument("--allow-primary-venv", action="store_true",
                         help="Explicitly reuse .venv of this Git repository's primary checkout")
     parser.add_argument("--dry-run", action="store_true", help="Check admission without creating scratch or running the command")
+    parser.add_argument("--keep-tmp", action="store_true",
+                        help="Keep the run's tmp directory; by default a passing pytest run removes it, "
+                             "while failed runs and other commands keep it")
     parser.add_argument("argv", nargs=argparse.REMAINDER)
     parser.set_defaults(func=run)
     check = subparsers.add_parser("refactor-check", help="Preflight a module split or domain extraction (read-only)")
@@ -247,7 +268,8 @@ def refactor_check(args):
 def run(args):
     command = args.argv[1:] if args.argv[:1] == ["--"] else args.argv
     try:
-        return execute(args.root, command, allow_primary=args.allow_primary_venv, dry_run=args.dry_run)
+        return execute(args.root, command, allow_primary=args.allow_primary_venv, dry_run=args.dry_run,
+                       keep_tmp=getattr(args, "keep_tmp", False))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         # Avoid echoing command/provider stderr, which may contain credentials.
         detail = str(error) if isinstance(error, ValueError) else type(error).__name__

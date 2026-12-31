@@ -285,3 +285,42 @@ def test_symlinked_root_fails_closed_with_canonical_path_remediation(project, tm
     assert "Refusing symlink:" in err
     assert f"--root {project.resolve()}" in err
     assert not (project / ".subactor").exists()
+
+
+def fake_pytest(project, body):
+    """The checkout's own `pytest` module: the fixture environment has no packages."""
+    environment(project)
+    (project / "src").mkdir()
+    (project / "src/pytest.py").write_text(
+        "import os, pathlib\ntmp = pathlib.Path(os.environ['TMPDIR'])\n"
+        "(tmp / 'pytest-of-dev').mkdir()\n(tmp / 'pytest-of-dev/data').write_text('x')\n" + body)
+
+
+@pytest.mark.parametrize("command", [["pytest", "-q"], ["python", "-m", "pytest"]])
+def test_passing_suite_removes_only_its_own_scratch(project, tmp_path, command):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "file").write_text("preserve")
+    fake_pytest(project, f"(tmp / 'link').symlink_to({str(outside)!r})\n")
+    earlier = project / ".subactor/cache/execution/earlier/tmp"
+    earlier.mkdir(parents=True)
+    assert execute(project, command) == 0
+    report, = receipts(project)
+    assert report["status"] == "succeeded" and report["tmpdir_state"] == "removed"
+    assert not Path(report["tmpdir"]).exists()
+    assert earlier.is_dir() and (outside / "file").read_text() == "preserve"
+
+
+def test_failed_suite_other_commands_and_explicit_request_keep_scratch(project, capsys):
+    fake_pytest(project, "raise SystemExit(int(os.environ.get('FIXTURE_EXIT', '0')))\n")
+    assert execute(project, ["python", "-c", "import pytest"]) == 0
+    assert execute(project, ["pytest"], keep_tmp=True) == 0
+    assert main(["run", "--root", str(project), "--keep-tmp", "--", "pytest"]) == 0
+    (project / "src/pytest.py").write_text(
+        (project / "src/pytest.py").read_text().replace("'0'", "'3'"))
+    assert execute(project, ["pytest"]) == 3
+    reports = receipts(project)
+    assert len(reports) == 4
+    for report in reports:
+        assert report["tmpdir_state"] == "kept"
+        assert (Path(report["tmpdir"]) / "pytest-of-dev/data").is_file()

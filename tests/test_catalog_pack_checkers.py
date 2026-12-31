@@ -485,6 +485,47 @@ def test_authority_lifecycle_keeps_unrecognized_lease_schemas_invalid(tmp_path: 
     assert [f.code for f in findings] == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
 
 
+_LEGACY_LEASE = {
+    "ticket": "PLF-004", "branch": "ticket/004-demo", "status": "released",
+    "worktree": "/srv/repo/.worktrees/ticket-004--demo",
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({}, []),
+        ({"status": "pruned", "schema": "subactor.worktree-lease/v1"}, []),
+        ({"worktree": None, "worktreePath": ".worktrees/ticket-004--demo"}, []),
+        ({"status": "active"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"status": None}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"phase": "editing"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"branch": "ticket/005-other"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"worktree": ".worktrees/ticket-005--other"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"worktree": None}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"schema": "wellmanifest.worktree-lease/v1"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"schema": "subactor.change-grant/v1"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+    ],
+)
+def test_authority_lifecycle_skips_only_completed_and_bound_legacy_leases(
+    tmp_path: Path, change: dict, expected: list,
+) -> None:
+    record = {key: value for key, value in {**_LEGACY_LEASE, **change}.items() if value is not None}
+    _write_json(tmp_path / ".subactor/leases/ticket-004--demo.json", record)
+    _write_json(
+        tmp_path / ".governance" / "authority-lifecycle.json",
+        {"schema": "wellmanifest.authority-lifecycle/profile/v1", "principal": {"uri": "authority://principal/demo"}},
+    )
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/authority-lifecycle")
+    assert [f.code for f in findings] == expected
+
+
+def test_authority_lifecycle_needs_more_than_completed_legacy_leases(tmp_path: Path) -> None:
+    _write_json(tmp_path / ".subactor/leases/ticket-004--demo.json", _LEGACY_LEASE)
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/authority-lifecycle")
+    assert [f.code for f in findings] == ["GOV-AUTHORITY-LIFECYCLE-MISSING"]
+
+
 def test_authority_lifecycle_keeps_schemaless_non_worktree_records_invalid(tmp_path: Path) -> None:
     _write_json(tmp_path / ".subactor/leases/ticket-001--demo.json", {"owner": "x", "layout": {"schema": "other/v1"}})
     findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/authority-lifecycle")

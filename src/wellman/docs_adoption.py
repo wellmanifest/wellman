@@ -43,6 +43,9 @@ SUPPORTED_DOCS_POLICIES = {
     # wellmanifest/docs#37 (ticket-033): same policy digest as Docs 0.7.0.
     "646a4917d1c9dc58c57310507cfb165e5c9b652f":
         "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239",
+    # Wellmanifest Docs 0.8.0, published in wellmanifest/docs#41.
+    "8806cd20cb9143dfb042a81b3432b561649c9648":
+        "120f33d6aa75ef10da5183e0f871a4715cf0fe3a5732c180930eae549ec61bed",
 }
 DOCS_ADOPTION_SCHEMA = "wellmanifest.docs/adoption/v1"
 DOCS_STANDARD_ID = "wellmanifest/docs"

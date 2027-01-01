@@ -1,0 +1,81 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-259",
+  "summary": "Remove conflicting governance ownership of the required integration packaging path in Wellman (PLF-44539)",
+  "workstream": "governance",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-259/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    ".governance/manifest.json"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "d59f628433d6b2c14afa7aeb9cc736363e485257",
+    "targetBranch": "main",
+    "outcome": "Give pyproject.toml one owner so that the published adoption planner can verify the packaging declaration.",
+    "nonGoals": [
+      "Keep the packaging file, managed digests, lock, other rules and existing checkouts unchanged.",
+      "No upgrade, release or distribution is part of this change."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 15,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Remove only the duplicate literal in governance. The integration workstream already owns this path and requires it.",
+      "components": [
+        {
+          "name": "workstream-ownership",
+          "paths": [
+            ".governance/manifest.json"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this change through a separately reviewed pull request."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_governance_check.py",
+          "git diff --cached --check"
+        ],
+        "evidence": "Verify that integration alone owns pyproject.toml. The remaining document and the packaging file must be byte-identical."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh",
+          "python -m pytest -q tests/test_adoption.py tests/test_adoption_inspection.py"
+        ],
+        "evidence": "Check the governance and adoption rules. Preserve the existing release evidence, worktrees, branches and local files."
+      }
+    ]
+  }
+}

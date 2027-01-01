@@ -1,0 +1,93 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-265",
+  "summary": "Align the standalone worktree overlap audit with verified release and integration evidence (PLF-44605)",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-265/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/_bundled/ticket_activity.py",
+    "src/wellman/_bundled/worktree_overlap_check.py",
+    "src/wellman/_bundled/worktree_path_check.py",
+    "tests/test_worktree_overlap_manifest.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "1f4913267b0e74fbafba1361f16d48a9e7a52333",
+    "targetBranch": "main",
+    "outcome": "Make the portable worktree audit recognize a clean released peer only for paths proven to have landed in the target branch.",
+    "nonGoals": [
+      "No change to the managed policy, approval process, registry, release or host deployment",
+      "No mutation of existing worktrees, leases or receipts by the audit"
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 25,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 4,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Ship the three readers already verified by the managed adoption lock. Test the fallback for installations without a local checker and keep the stricter path for adopted projects.",
+      "components": [
+        {
+          "name": "Bundled worktree audit",
+          "paths": [
+            "src/wellman/_bundled/ticket_activity.py",
+            "src/wellman/_bundled/worktree_overlap_check.py",
+            "src/wellman/_bundled/worktree_path_check.py",
+            "tests/test_worktree_overlap_manifest.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this change through a separately reviewed pull request."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_worktree_overlap_manifest.py tests/test_bundled_ticket_activity.py"
+        ],
+        "evidence": "Verify all three portable inputs against the managed pins and preserve legacy manifest behavior."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q tests/test_runner.py tests/test_worktree_tooling_check.py"
+        ],
+        "evidence": "Exercise the portable path and reject incomplete integration evidence, missing release, dirty files and active writers. Compare the affected inventory with the approved checker."
+      },
+      {
+        "criterion": "AC-03",
+        "commands": [
+          "./project/governance-check.sh",
+          "wellman check --json"
+        ],
+        "evidence": "Confirm repository governance and exact scope. Require independent validation before integration."
+      }
+    ]
+  }
+}

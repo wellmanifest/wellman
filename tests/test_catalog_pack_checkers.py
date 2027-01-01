@@ -485,6 +485,73 @@ def test_authority_lifecycle_keeps_unrecognized_lease_schemas_invalid(tmp_path: 
     assert [f.code for f in findings] == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
 
 
+_RELEASE_RECORD = {
+    "ticketId": "ticket-014",
+    "phase": "released",
+    "owner": "agent:writer.2",
+    "ownerSession": "session_14-01",
+    "worktree": ".worktrees/ticket-014--update-docs",
+    "createdAt": "2024-02-29T21:05:44Z",
+}
+
+
+def _release_findings(root: Path, record: dict, stem: str = "ticket-014--update-docs") -> list[str]:
+    _write_json(root / ".subactor/leases" / f"{stem}.json", record)
+    _write_json(
+        root / ".governance/authority-lifecycle.json",
+        {"schema": "wellmanifest.authority-lifecycle/profile/v1", "principal": {"uri": "authority://principal/demo"}},
+    )
+    return [f.code for f in ConformanceRunner(root).run_standard("wellmanifest/authority-lifecycle")]
+
+
+def test_released_worktree_metadata_never_supplies_authority(tmp_path: Path) -> None:
+    assert _release_findings(tmp_path, _RELEASE_RECORD) == []
+    (tmp_path / ".governance/authority-lifecycle.json").unlink()
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/authority-lifecycle")
+    assert [f.code for f in findings] == ["GOV-AUTHORITY-LIFECYCLE-MISSING"]
+
+
+@pytest.mark.parametrize("field", _RELEASE_RECORD)
+def test_released_worktree_requires_all_fields(tmp_path: Path, field: str) -> None:
+    record = {key: value for key, value in _RELEASE_RECORD.items() if key != field}
+    assert _release_findings(tmp_path, record) == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"phase": "claimed"}, {"phase": "merged"}, {"phase": []},
+        {"ticketId": "ticket-015"}, {"ticketId": 14},
+        {"worktree": ".worktrees/ticket-014--another"},
+        {"worktree": "/srv/repo/.worktrees/ticket-014--update-docs"},
+        {"worktree": "x/../.worktrees/ticket-014--update-docs"},
+        {"owner": "user:writer"}, {"owner": "agent:../writer"}, {"owner": None},
+        {"owner": "agent:" + "a" * 65}, {"ownerSession": " ./owner"}, {"ownerSession": {}},
+        {"ownerSession": "s" * 129}, {"createdAt": False},
+        {"createdAt": "2023-02-29T00:00:00Z"}, {"createdAt": "2024-02-29T00:00:00+00:00"},
+        {"createdAt": "2024-02-29T00:00:00"}, {"createdAt": "2024-02-29T24:00:00Z"},
+        {"extra": True}, {"fencingToken": 1}, {"leaseRevision": 1}, {"schema": []},
+        {"branch": "ticket/014-update-docs", "status": "released"},
+        {"schema": "subactor.worktree-lease/v1"}, {"schema": "wellmanifest.worktrees/lease/v1"},
+        {"layout": {"schema": "wellmanifest.worktrees/v5"}},
+    ],
+)
+def test_released_worktree_rejects_mixed_and_malformed_records(tmp_path: Path, change: dict) -> None:
+    assert _release_findings(tmp_path, {**_RELEASE_RECORD, **change}) == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
+
+
+@pytest.mark.parametrize("stem", ["ticket-014--update--docs", "ticket-014--update-", "ticket-014--Update"])
+def test_released_worktree_requires_canonical_filename(tmp_path: Path, stem: str) -> None:
+    record = {**_RELEASE_RECORD, "worktree": f".worktrees/{stem}"}
+    assert _release_findings(tmp_path, record, stem) == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
+
+
+def test_released_worktree_cannot_replace_the_authority_profile(tmp_path: Path) -> None:
+    _write_json(tmp_path / ".governance/authority-lifecycle.json", _RELEASE_RECORD)
+    findings = ConformanceRunner(tmp_path).run_standard("wellmanifest/authority-lifecycle")
+    assert [f.code for f in findings] == ["GOV-AUTHORITY-LIFECYCLE-INVALID"]
+
+
 _LEGACY_LEASE = {
     "ticket": "PLF-004", "branch": "ticket/004-demo", "status": "released",
     "worktree": "/srv/repo/.worktrees/ticket-004--demo",
@@ -500,6 +567,8 @@ _LEGACY_LEASE = {
         ({"status": "active"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
         ({"status": None}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
         ({"phase": "editing"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"phase": []}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
+        ({"status": {}}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
         ({"branch": "ticket/005-other"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
         ({"worktree": ".worktrees/ticket-005--other"}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),
         ({"worktree": None}, ["GOV-AUTHORITY-LIFECYCLE-INVALID"]),

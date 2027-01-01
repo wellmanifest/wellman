@@ -1,0 +1,82 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-261",
+  "summary": "Recognize the bounded six-field released worktree record in authority checks (PLF-44522)",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-261/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/catalog_pack_checkers.py",
+    "tests/test_catalog_pack_checkers.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "4271fa5293b225241d247bd2bf0682947f90e931",
+    "targetBranch": "main",
+    "outcome": "Recognize the exact six-field released record as historical worktree metadata during authority checks.",
+    "nonGoals": [
+      "Keep existing historical files, canonical change leases and unrelated checkouts unchanged.",
+      "No new authority, deployment or installation."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 30,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 2,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Use the canonical ticket path, literal released phase, bounded owner and session and a valid UTC creation time. Reject malformed or extended records and require separate evidence of authority.",
+      "components": [
+        {
+          "name": "authority-lifecycle",
+          "paths": [
+            "src/wellman/catalog_pack_checkers.py",
+            "tests/test_catalog_pack_checkers.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this change through a separately reviewed pull request."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_catalog_pack_checkers.py"
+        ],
+        "evidence": "Exercise a valid release beside a real authority record and reject incomplete, unsafe, mismatched and active variants. A historical record alone supplies no authority."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh",
+          "git diff --cached --check"
+        ],
+        "evidence": "Verify the three observed historical records by read-only checks and retain their original file hashes. Verify the scoped diff and governance."
+      }
+    ]
+  }
+}

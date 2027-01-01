@@ -11,7 +11,9 @@ never contacts GitHub, never writes a ticket and grants no authority.
 """
 from __future__ import annotations
 
+import os
 import re
+import stat
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -35,8 +37,6 @@ _SCP_LIKE = re.compile(r"^(?:[A-Za-z0-9._-]+@)?(?P<host>[A-Za-z0-9.-]+):(?P<path
 
 def _git_environment() -> Dict[str, str]:
     """Run Git without inherited Git environment overrides."""
-    import os
-
     return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 
 
@@ -88,22 +88,83 @@ def origin_slug(root: Path) -> Optional[str]:
     return None
 
 
+def _regular_bytes(path: Path, limit: int) -> bytes:
+    """Bound reads of Git metadata and integration data to ordinary local files."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.resolve(strict=True) != path.absolute():
+        raise ValueError("expected a regular file without links")
+    if info.st_size > limit:
+        raise ValueError(f"larger than the {limit} byte limit")
+    with path.open("rb") as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise ValueError("file changed while opening")
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"larger than the {limit} byte limit")
+    return data
+
+
+def _registered_primary(checkout: Path) -> Optional[Path]:
+    """Accept an exact registered ticket checkout with a reciprocal Git backlink."""
+    checkout = checkout.absolute()
+    if checkout.parent.name != ".worktrees" or not re.fullmatch(
+        r"ticket-[0-9]{3,}--[a-z0-9]+(?:-[a-z0-9]+)*", checkout.name
+    ):
+        return None
+    primary = checkout.parent.parent
+    common = primary / ".git"
+    try:
+        # Never follow a gitfile to a different project or search parent directories.
+        pointer = _regular_bytes(checkout / ".git", 4096).decode().rstrip("\r\n")
+        prefix = "gitdir: "
+        if not pointer.startswith(prefix):
+            return None
+        location = pointer[len(prefix):]
+        name = Path(location).name
+        if not re.fullmatch(re.escape(checkout.name) + r"[0-9]*", name):
+            return None
+        admin = common / "worktrees" / name
+        if location not in (str(admin), f"../../.git/worktrees/{name}"):
+            return None
+        base = _regular_bytes(admin / "commondir", 4096).decode().rstrip("\r\n")
+        link = _regular_bytes(admin / "gitdir", 4096).decode().rstrip("\r\n")
+        if base not in ("../..", str(common)) or link not in (
+            str(checkout / ".git"), f"../../../.worktrees/{checkout.name}/.git"
+        ):
+            return None
+        result = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "--path-format=absolute",
+             "--show-toplevel", "--git-dir", "--git-common-dir"],
+            capture_output=True, text=True, timeout=10, check=False, env=_git_environment(),
+        )
+        if result.returncode or result.stdout.splitlines() != [str(checkout), str(admin), str(common)]:
+            return None
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return None
+    return primary
+
+
 def _load_yaml(path: Path) -> Tuple[Optional[Any], Optional[str]]:
     """Read one bounded YAML document; a problem description is never an exception."""
     try:
-        raw = path.read_bytes()
-    except OSError as error:
+        raw = _regular_bytes(path, MAX_DOCUMENT_BYTES)
+    except (OSError, ValueError, RuntimeError) as error:
         return None, f"unreadable ({error})"
-    if len(raw) > MAX_DOCUMENT_BYTES:
-        return None, f"larger than the {MAX_DOCUMENT_BYTES} byte limit"
     try:
         import yaml  # type: ignore
     except ImportError:
         return None, "PyYAML is unavailable"
+    class IntegrationLoader(yaml.SafeLoader):
+        def construct_mapping(self, node, deep=False):
+            mapping = super().construct_mapping(node, deep=deep)
+            if len(mapping) != len(node.value):
+                raise yaml.YAMLError("duplicate integration key")
+            return mapping
+
     try:
-        return yaml.safe_load(raw.decode("utf-8")), None
-    except (UnicodeError, yaml.YAMLError) as error:
-        return None, f"invalid YAML ({error})"
+        return yaml.load(raw.decode("utf-8"), Loader=IntegrationLoader), None
+    except (UnicodeError, ValueError, RecursionError, yaml.YAMLError):
+        return None, "invalid or ambiguous YAML"
 
 
 def _github_binding(document: Any) -> Optional[Dict[str, Any]]:
@@ -123,8 +184,21 @@ def integration_documents(root: Path) -> List[Tuple[str, Optional[Dict[str, Any]
     directory = root / PLANFILE_DIRECTORY
     if not directory.is_dir():
         return documents
-    for path in sorted(directory.glob(INTEGRATION_DOCUMENT_GLOB)):
-        relative = path.relative_to(root).as_posix()
+    paths = sorted(directory.glob(INTEGRATION_DOCUMENT_GLOB))
+    names = ("github.planfile.yaml", "integrations.oql.planfile.yaml")
+    # Planfile consults root-level overrides before the shared .planfile files.
+    # An unverified override must never be masked by a valid primary binding.
+    if not paths and not any(os.path.lexists(root / name) for name in names):
+        primary = _registered_primary(root)
+        if primary is not None and not any(os.path.lexists(primary / name) for name in names):
+            directory = primary / PLANFILE_DIRECTORY
+            if directory.is_symlink():
+                return [(PLANFILE_DIRECTORY.as_posix(), None, "linked primary store directory")]
+            paths = [directory / name for name in names if os.path.lexists(directory / name)]
+            if len(paths) > 1:
+                return [(PLANFILE_DIRECTORY.as_posix(), None, "ambiguous primary GitHub integration")]
+    for path in paths:
+        relative = (PLANFILE_DIRECTORY / path.name).as_posix()
         document, problem = _load_yaml(path)
         if problem is not None:
             documents.append((relative, None, problem))
@@ -136,7 +210,14 @@ def integration_documents(root: Path) -> List[Tuple[str, Optional[Dict[str, Any]
 def check_planfile_github_sync(root: Path) -> List[Finding]:
     """Bind a Planfile store to the GitHub remote it publishes to."""
     findings: List[Finding] = []
-    if not (root / PLANFILE_CONFIG).is_file():
+    config = root / PLANFILE_CONFIG
+    if config.is_symlink() or config.parent.is_symlink():
+        return [Finding(
+            code=BINDING_CODE, severity="ERROR", path=PLANFILE_CONFIG.as_posix(),
+            message="The Planfile store or its configuration is a symbolic link.",
+            remediation="Use a local Planfile directory and regular configuration file.",
+        )]
+    if not config.is_file():
         return findings
     documents = integration_documents(root)
     bindings: List[Tuple[str, str, Dict[str, Any]]] = []
@@ -183,7 +264,7 @@ def check_planfile_github_sync(root: Path) -> List[Finding]:
         ))
         return findings
     matching = [binding for binding in bindings if binding[1] == slug]
-    if not matching:
+    if len(matching) != len(bindings):
         declared = ", ".join(sorted({binding[1] for binding in bindings}))
         findings.append(Finding(
             code=BINDING_CODE,

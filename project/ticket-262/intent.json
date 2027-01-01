@@ -1,0 +1,82 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-262",
+  "summary": "Verify the shared Planfile GitHub binding for registered linked worktrees (PLF-44554)",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-262/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/planfile_sync_check.py",
+    "tests/test_planfile_sync_check.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "865c66f795b498c847686773a4244ea77cf09c37",
+    "targetBranch": "main",
+    "outcome": "Resolve a Planfile GitHub binding shared by the registered primary checkout when no linked checkout declaration exists.",
+    "nonGoals": [
+      "No changes to Git metadata, Planfile stores, integrations, repository settings, sync services or remote issues.",
+      "No host installation or grant of authority."
+    ],
+    "complexity": "S",
+    "estimatedMinutes": 35,
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 2,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Confirm the canonical linked checkout and reciprocal Git metadata. Read only a bounded, regular integration declaration. Keep the local declaration authoritative and validate the origin and explicit enqueue flag.",
+      "components": [
+        {
+          "name": "planfile-sync-check",
+          "paths": [
+            "src/wellman/planfile_sync_check.py",
+            "tests/test_planfile_sync_check.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert this change through a separately reviewed pull request."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_planfile_sync_check.py"
+        ],
+        "evidence": "Exercise registered absolute and relative worktrees, reject ambiguous, unsafe, mismatched and malformed bindings, and require explicit completion enqueue."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "./project/governance-check.sh",
+          "git diff --cached --check"
+        ],
+        "evidence": "Compare the affected checkout with the deployed Planfile resolver read-only. Verify the store and existing worktree files remain unchanged."
+      }
+    ]
+  }
+}

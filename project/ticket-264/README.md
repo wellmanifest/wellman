@@ -10,13 +10,13 @@
 ## Goal and scope
 
 Wellman 0.30.3 (`da615b0`) is the currently installed global CLI
-(`/home/tom/.local/bin/wellman`) and refuses Planfile `0.1.138`. Nine PRs have
+(`~/.local/bin/wellman`) and refuses Planfile `0.1.138`. Nine PRs have
 merged onto `main` since `v0.30.3` (`ticket-255` through `ticket-263`, including
 Planfile `0.1.138` support, legacy manifest skipping in `worktrees`, completed
 pre-schema lease acceptance, and shared Planfile binding verification).
 
 This PR proposes release metadata for Wellman `0.30.4`, matching `ticket-254`
-(`0.30.3`). Tagging, PyPI publication, and upgrading `/home/tom/.local/bin/wellman`
+(`0.30.3`). Tagging, PyPI publication, and upgrading the installed global `wellman` CLI
 follow only after independent Validator review and merge.
 
 ## Acceptance criteria

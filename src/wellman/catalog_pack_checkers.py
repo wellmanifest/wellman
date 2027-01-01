@@ -98,7 +98,8 @@ def _is_completed_legacy_lease(doc: dict, path: Path) -> bool:
     worktree = doc.get("worktree", doc.get("worktreePath"))
     return (
         match is not None
-        and doc.get("status") in _COMPLETED_LEASE_STATES
+        and isinstance(doc.get("status"), str) and doc["status"] in _COMPLETED_LEASE_STATES
+        and isinstance(doc.get("phase", "released"), str)
         and doc.get("phase", "released") in _COMPLETED_LEASE_STATES
         and doc.get("branch") == f"ticket/{match[1]}-{match[2]}"
         and isinstance(worktree, str)
@@ -108,12 +109,38 @@ def _is_completed_legacy_lease(doc: dict, path: Path) -> bool:
 
 def _is_worktree_lease_record(doc: dict) -> bool:
     schema = doc.get("schema")
-    if schema in _WORKTREE_LEASE_SCHEMAS:
+    if isinstance(schema, str) and schema in _WORKTREE_LEASE_SCHEMAS:
         return True
     if isinstance(schema, str) and _FOREIGN_WORKTREE_LEASE_RE.match(schema) and "worktree" in doc:
         return True
     layout = doc.get("layout")
     return schema is None and isinstance(layout, dict) and layout.get("schema") == "wellmanifest.worktrees/v5"
+
+
+_RELEASE_FIELDS = frozenset({"ticketId", "phase", "owner", "ownerSession", "worktree", "createdAt"})
+
+
+def _is_worktree_metadata(doc: dict, path: Path) -> bool:
+    """Keep the historical release format distinct from status and layout records."""
+    if not _RELEASE_FIELDS.issubset(doc):
+        return _is_worktree_lease_record(doc) or _is_completed_legacy_lease(doc, path)
+
+    # A mixed record must not fall through to a more permissive metadata check.
+    if doc.keys() != _RELEASE_FIELDS or not all(isinstance(value, str) for value in doc.values()):
+        return False
+    match = re.fullmatch(r"(ticket-[0-9]{3,})--[a-z0-9]+(?:-[a-z0-9]+)*", path.stem)
+    return (
+        match is not None
+        and doc["ticketId"] == match[1]
+        and doc["phase"] == "released"
+        and doc["worktree"] == f".worktrees/{path.stem}"
+        and re.fullmatch(r"agent:[A-Za-z0-9][A-Za-z0-9._-]{0,63}", doc["owner"]) is not None
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", doc["ownerSession"]) is not None
+        and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", doc["createdAt"]) is not None
+        and _valid_tz_datetime(doc["createdAt"])
+    )
+
+
 _API_PROTOCOLS = frozenset({"rest", "graphql", "grpc", "mcp", "cli", "websocket", "http", "https", "kvm", "a2a", "uri"})
 
 
@@ -280,9 +307,7 @@ def check_authority_lifecycle(root: Path) -> List[Finding]:
             continue
 
         schema = doc.get("schema")
-        if (path.parent == lease_dir or source != root) and (
-            _is_worktree_lease_record(doc) or _is_completed_legacy_lease(doc, path)
-        ):
+        if (path.parent == lease_dir or source != root) and _is_worktree_metadata(doc, path):
             skipped += 1
             continue
         if linked and path == linked[1] and (
@@ -306,7 +331,7 @@ def check_authority_lifecycle(root: Path) -> List[Finding]:
                         f"Change lease {rel} is missing non-empty string field '{field}'.",
                         rel, "Include leaseId, ticketId, ownerActor, ownerSession, and phase.",
                     ))
-            if doc.get("phase") not in _CHANGE_LEASE_PHASES:
+            if not isinstance(doc.get("phase"), str) or doc["phase"] not in _CHANGE_LEASE_PHASES:
                 findings.append(_err(
                     "GOV-AUTHORITY-LIFECYCLE-INVALID",
                     f"Change lease {rel} has unsupported phase '{doc.get('phase')}'.",
@@ -327,7 +352,7 @@ def check_authority_lifecycle(root: Path) -> List[Finding]:
                         f"Change lease {rel} has missing or non-timezone timestamp '{ts_field}'.",
                         rel, "Use ISO-8601 UTC timestamps for issuedAt and expiresAt.",
                     ))
-        elif schema in {"wellmanifest.authority-lifecycle/grant/v1", "wellmanifest.authority-lifecycle/profile/v1", "wellmanifest.authority-lifecycle/v1"}:
+        elif isinstance(schema, str) and schema in {"wellmanifest.authority-lifecycle/grant/v1", "wellmanifest.authority-lifecycle/profile/v1", "wellmanifest.authority-lifecycle/v1"}:
             principal = doc.get("principal")
             if not isinstance(principal, dict) or not str(principal.get("uri", "")).startswith("authority://principal/"):
                 findings.append(_err(

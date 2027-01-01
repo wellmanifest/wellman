@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.30.4] - 2027-01-01
+
+- Accept Planfile `0.1.138` in the Planfile adapter (`ticket-263`, `#295`). 0.30.3 refuses this version.
+- Verify shared Planfile bindings for registered ticket worktrees (`ticket-262`, `PLF-44554`, `#294`).
+- Recognize bounded released worktree records as historical metadata (`ticket-261`, `PLF-44522`, `#292`).
+- Adopt verified squash settlement checks in `new-project` `0.20.190` (`ticket-260`, `PLF-44552`, `#291`).
+- Keep `pyproject.toml` under its required integration owner (`ticket-259`, `PLF-44539`, `#289`).
+- Skip legacy `wellmanifest.manifest/v1` without a ticket contract in the bundled worktree overlap check (`ticket-258`, `#286`).
+- Recognize `wellmanifest/docs` revision `646a4917` in docs adoption checks (`ticket-257`, `PLF-44517`, `#285`).
+- Accept completed worktree leases written before the lease schema (`ticket-256`, `#283`).
+- Document removal of a passing run's own scratch directory (`ticket-255`, `#282`).
+
 ## [0.30.3] - 2026-12-31
 
 - Accept Planfile 0.1.137 in both Planfile exports (`ticket-252`). 0.30.2 refuses this version.

@@ -93,7 +93,7 @@
     },
     "GOV-BRANCH-LIFECYCLE-002": {
       "message": "Remote branches exist without ownership by an open pull request.",
-      "remediation": "Observe the exact branch head and open/closed PR history; preserve unmerged work and reconcile its intent before choosing continued delivery or an explicitly authorized discard. Do not create an empty PR or delete a branch merely to satisfy this check.",
+      "remediation": "Observe the exact branch head and open/closed PR history; preserve unmerged work and reconcile its intent before choosing continued delivery or an explicitly authorized discard; after the owner's decision is merged, retire_ticket_branch.py retires the exact ref. Do not create an empty PR or delete a branch merely to satisfy this check.",
       "documentation": "error/GOV-WORKSPACE-LIFECYCLE.md"
     },
     "GOV-BRANCH-LIFECYCLE-003": {
@@ -489,6 +489,11 @@
     "GOV-WORKSTREAM-004": {
       "message": "Active ticket write scopes overlap on a concrete repository path.",
       "remediation": "Serialize the work or narrow allowedPaths until each changed path has exactly one owner.",
+      "documentation": null
+    },
+    "GOV-WORKSTREAM-005": {
+      "message": "A repository path has no owning workstream, so no ticket can change it.",
+      "remediation": "Add the path to a workstream's ownedPaths in the governance manifest through a governance ticket.",
       "documentation": null
     },
     "GOV-WORKTREE-OVERLAP-001": {

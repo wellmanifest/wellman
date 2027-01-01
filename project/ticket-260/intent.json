@@ -1,0 +1,165 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-260",
+  "summary": "Use the published work-start check for verified squash settlements in Wellman (PLF-44552)",
+  "workstream": "governance",
+  "classification": {
+    "kind": "SERVICE",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-260/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    ".githooks/commit-msg",
+    ".githooks/pre-commit",
+    ".githooks/pre-push",
+    ".github/workflows/new-project-governance.yml",
+    ".governance/bootstrap_adoption_split.py",
+    ".governance/bootstrap_packaging_scope.py",
+    ".governance/branch_lifecycle_check.py",
+    ".governance/change-lease.schema.json",
+    ".governance/change_lease_check.py",
+    ".governance/check_required_checks.py",
+    ".governance/diagnostics.json",
+    ".governance/docs/BRANCH_INTENT_RECONCILIATION.md",
+    ".governance/error/GOV-CHANGE-LEASE.md",
+    ".governance/error/GOV-IDLE-TAKEOVER.md",
+    ".governance/error/GOV-INTENT.md",
+    ".governance/error/GOV-PUSH.md",
+    ".governance/error/GOV-WORK-START.md",
+    ".governance/error/GOV-WORKTREE-OVERLAP.md",
+    ".governance/generate_required_checks.py",
+    ".governance/governance_check.py",
+    ".governance/idle_takeover.py",
+    ".governance/managed-copies.json",
+    ".governance/manifest.base.json",
+    ".governance/manifest.json",
+    ".governance/manifest.lock.json",
+    ".governance/package-manifest.json",
+    ".governance/prune_merged_worktrees.py",
+    ".governance/retire_ticket_branch.py",
+    ".governance/standard-adoption.schema.json",
+    ".governance/terminal-receipt-registry.schema.json",
+    ".governance/terminal_lease_release.py",
+    ".governance/ticket-activity-override.schema.json",
+    ".governance/ticket-activity.schema.json",
+    ".governance/ticket_activity.py",
+    ".governance/ticket_allocation.py",
+    ".governance/ticket_storage.py",
+    ".governance/work_continuity.py",
+    ".governance/work_start_check.py",
+    ".governance/worktree_overlap_check.py",
+    "project/new-ticket.sh",
+    "pyproject.toml",
+    "wellmanifest_governance.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "afe36a9410bef5a4b8bbf8632ba4826f79b72a0f",
+    "architecture": {
+      "components": [
+        {
+          "name": "immutable-standard-adoption",
+          "paths": [
+            ".githooks/commit-msg",
+            ".githooks/pre-commit",
+            ".githooks/pre-push",
+            ".github/workflows/new-project-governance.yml",
+            ".governance/bootstrap_adoption_split.py",
+            ".governance/bootstrap_packaging_scope.py",
+            ".governance/branch_lifecycle_check.py",
+            ".governance/change-lease.schema.json",
+            ".governance/change_lease_check.py",
+            ".governance/check_required_checks.py",
+            ".governance/diagnostics.json",
+            ".governance/docs/BRANCH_INTENT_RECONCILIATION.md",
+            ".governance/error/GOV-CHANGE-LEASE.md",
+            ".governance/error/GOV-IDLE-TAKEOVER.md",
+            ".governance/error/GOV-INTENT.md",
+            ".governance/error/GOV-PUSH.md",
+            ".governance/error/GOV-WORK-START.md",
+            ".governance/error/GOV-WORKTREE-OVERLAP.md",
+            ".governance/generate_required_checks.py",
+            ".governance/governance_check.py",
+            ".governance/idle_takeover.py",
+            ".governance/managed-copies.json",
+            ".governance/manifest.base.json",
+            ".governance/manifest.json",
+            ".governance/manifest.lock.json",
+            ".governance/package-manifest.json",
+            ".governance/prune_merged_worktrees.py",
+            ".governance/retire_ticket_branch.py",
+            ".governance/standard-adoption.schema.json",
+            ".governance/terminal-receipt-registry.schema.json",
+            ".governance/terminal_lease_release.py",
+            ".governance/ticket-activity-override.schema.json",
+            ".governance/ticket-activity.schema.json",
+            ".governance/ticket_activity.py",
+            ".governance/ticket_allocation.py",
+            ".governance/ticket_storage.py",
+            ".governance/work_continuity.py",
+            ".governance/work_start_check.py",
+            ".governance/worktree_overlap_check.py",
+            "project/new-ticket.sh",
+            "pyproject.toml",
+            "wellmanifest_governance.py"
+          ]
+        }
+      ],
+      "dataChanges": [
+        {
+          "component": "immutable-standard-adoption",
+          "description": "Immutable standard package and adoption lock",
+          "kind": "component-local-state"
+        }
+      ],
+      "decision": "Native allocation independently recomputes the exact published package and target state. Only its closed adoption paths are admitted; protected authority remains separate.",
+      "interfaceChanges": [],
+      "responsibilityChanges": false,
+      "rollback": "Revert through protected review; preserve the previous immutable adoption pin.",
+      "status": "accepted",
+      "ui": {
+        "evidence": [],
+        "impact": "none",
+        "states": []
+      }
+    },
+    "budgets": {
+      "maxAffectedComponents": 1,
+      "maxImplementationFiles": 15,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "complexity": "L",
+    "estimatedMinutes": 120,
+    "nonGoals": [
+      "Allocation grants no editing or publication authority",
+      "Preserve local overrides and unrelated implementation"
+    ],
+    "outcome": "Adopt the complete verified immutable wellmanifest/new-project package.",
+    "runtimeDependencies": [],
+    "standardAdoption": {
+      "fromRevision": "b7d2de9ad8d1e993262d99cd92d89dfede23a116",
+      "sourceRepository": "wellmanifest/new-project",
+      "toRevision": "adad41a1600bc09af252a1f341e2c02de89da37f"
+    },
+    "targetBranch": "main",
+    "validation": [
+      {
+        "commands": [
+          "./project/governance-check.sh"
+        ],
+        "criterion": "AC-01",
+        "evidence": "Complete immutable package, exact-base scope and independent protected publication"
+      }
+    ]
+  }
+}

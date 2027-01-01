@@ -180,7 +180,8 @@ def evaluate(snapshot: dict[str, Any], focus_branch: str | None = None) -> list[
             remediation=(
                 "Observe the exact branch head and open/closed PR history; preserve unmerged work "
                 "and reconcile its intent with branch_intent_reconciliation.py before choosing "
-                "continued delivery or an explicitly authorized discard. Do not create an empty PR "
+                "continued delivery or an explicitly authorized discard; after the owner's decision is "
+                "merged, retire_ticket_branch.py retires the exact ref. Do not create an empty PR "
                 "or delete a branch merely to satisfy this check. Unknown evidence is not permission to discard."
             ),
             evidence={"repository": repository, "orphanedBranches": orphaned},

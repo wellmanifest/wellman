@@ -91,3 +91,9 @@ Expected result: `GOV-CHANGE-LEASE-PASS`.
 - `wellmanifest/logs`: correlation, causation, hashes and receipt references.
 - `wellmanifest/dsl`: controlled effects require external authority.
 - `wellmanifest/new-project`: exact-head publication and terminal cleanup.
+
+## Deleting an unmerged ticket branch
+
+`GOV-CHANGE-LEASE-004` refuses to delete a ticket ref that no live writer holds and no target
+branch contains. If the owner decided to discard it, follow "Retire a leftover ticket branch" in
+`docs/BRANCH_INTENT_RECONCILIATION.md`. Do not push with `--no-verify`.

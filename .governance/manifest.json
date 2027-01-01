@@ -81,7 +81,6 @@
           "wellmanifest_governance.py",
           "worktree-guard.yaml",
           ".github/workflows/new-project-branch-hygiene.yml",
-          "pyproject.toml",
           "deployment.json"
         ]
       },

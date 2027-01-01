@@ -1,0 +1,78 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-266",
+  "summary": "Accept Planfile 0.1.139 in the Planfile exports",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-266/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/planfile_adapter.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "c522b825c28a842b56a09e31530e017cbaf11909",
+    "targetBranch": "main",
+    "outcome": "The Planfile exports of Wellman work with the current Planfile release.",
+    "nonGoals": [
+      "No release of Wellman."
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 1,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add the exact version after a full test run, as for the earlier versions.",
+      "components": [
+        {
+          "name": "planfile-adapter",
+          "paths": [
+            "src/wellman/planfile_adapter.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q"
+        ],
+        "evidence": "The full suite passes with Planfile 0.1.139."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q"
+        ],
+        "evidence": "Unknown versions are still refused."
+      }
+    ]
+  }
+}

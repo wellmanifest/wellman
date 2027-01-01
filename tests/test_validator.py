@@ -46,6 +46,8 @@ def docs_repository(tmp_path):
      "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"),
     ("646a4917d1c9dc58c57310507cfb165e5c9b652f",
      "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"),
+    ("8806cd20cb9143dfb042a81b3432b561649c9648",
+     "120f33d6aa75ef10da5183e0f871a4715cf0fe3a5732c180930eae549ec61bed"),
 ])
 def test_published_docs_adoption_is_preserved(docs_repository, revision, digest):
     path = docs_repository / ".governance/docs.json"
@@ -67,6 +69,16 @@ def test_published_docs_adoption_is_preserved(docs_repository, revision, digest)
     {"source_revision": "3c44d73f5c8c80d4db7c46777b9fc82439343d3f"},
     {"source_revision": "646a4917d1c9dc58c57310507cfb165e5c9b652f"},
     {"policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"},
+    {"source_revision": "8806cd20cb9143dfb042a81b3432b561649c9648"},
+    {"policy_sha256": "120f33d6aa75ef10da5183e0f871a4715cf0fe3a5732c180930eae549ec61bed"},
+    {"source_revision": "e26fe4c94f21506f289f976918e7ca444f9abf49",
+     "policy_sha256": "120f33d6aa75ef10da5183e0f871a4715cf0fe3a5732c180930eae549ec61bed"},
+    {"source_revision": "8806cd20cb9143dfb042a81b3432b561649c9648",
+     "policy_sha256": "120f33d6aa75ef10da5183e0f871a4715cf0fe3a5732c180930eae549ec61bed",
+     "repository": "acme/other"},
+    {"source_revision": "8806cd20cb9143dfb042a81b3432b561649c9648",
+     "policy_sha256": "120f33d6aa75ef10da5183e0f871a4715cf0fe3a5732c180930eae549ec61bed",
+     "extra": "unreviewed"},
     # The unlisted parent of docs#33 carries the same policy bytes.
     {"source_revision": "d9b7e2b8468063a8ea5b3a75e671740f7a2ee725",
      "policy_sha256": "40744f7fadc83d1b38ddd370f6dabd7de13d7b0ee718aaad79057a929b4c1239"},

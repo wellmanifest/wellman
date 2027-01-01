@@ -162,3 +162,141 @@ def test_sync_check_parses_yaml_without_unavailable_error(tmp_path, monkeypatch)
     findings = check_planfile_github_sync(tmp_path)
     assert findings == []
     assert all("PyYAML is unavailable" not in f.message for f in findings)
+
+
+_SHARED_BINDING = (
+    "integrations:\n  github:\n    repo: owner/repo\n"
+    "    sync:\n      enqueue_on_done: true\n"
+)
+_INTEGRATION = ".planfile/integrations.oql.planfile.yaml"
+
+
+@pytest.fixture
+def registered_pair(tmp_path):
+    """Make an isolated repository, with no network or developer Git configuration."""
+    import os
+    import subprocess
+
+    primary = tmp_path / "pilot"
+    linked = primary / ".worktrees/ticket-023--check-binding"
+    env = {k: os.environ[k] for k in ("PATH", "SYSTEMROOT", "TMP", "TEMP", "TMPDIR") if k in os.environ}
+    env.update(HOME=str(tmp_path), XDG_CONFIG_HOME=str(tmp_path),
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(primary), *args], env=env, check=True, capture_output=True)
+
+    _planfile_store(primary)
+    git("init", "-q")
+    git("add", ".planfile/config.yaml")
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "seed")
+    git("remote", "add", "origin", "https://github.com/owner/repo.git")
+    git("worktree", "add", "-q", "-b", "ticket/023-check-binding", str(linked))
+    (primary / _INTEGRATION).write_text(_SHARED_BINDING, encoding="utf-8")
+    return primary, linked
+
+
+@pytest.mark.parametrize("relative", [True, False])
+def test_registered_link_reads_the_primary_binding_without_writes(registered_pair, relative, monkeypatch):
+    primary, linked = registered_pair
+    admin = primary / ".git/worktrees" / linked.name
+    if relative:
+        (linked / ".git").write_text(f"gitdir: ../../.git/worktrees/{linked.name}\n")
+        (admin / "gitdir").write_text(f"../../../.worktrees/{linked.name}/.git\n")
+    else:
+        (linked / ".git").write_text(f"gitdir: {admin}\n")
+        (admin / "gitdir").write_text(f"{linked}/.git\n")
+    monkeypatch.setenv("GIT_DIR", str(primary / "wrong"))
+    paths = (linked / ".git", admin / "gitdir", admin / "commondir", primary / _INTEGRATION)
+    before = [path.read_bytes() for path in paths]
+    assert check_planfile_github_sync(linked) == []
+    assert [path.read_bytes() for path in paths] == before
+    assert not (linked / _INTEGRATION).exists()
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (_SHARED_BINDING, []),
+        (_SHARED_BINDING.replace("owner/repo", "owner/other"), [BINDING_CODE]),
+        (_SHARED_BINDING.replace("true", "false"), [ENQUEUE_CODE]),
+        ("integrations: [", [BINDING_CODE]),
+        ("integrations: {}", [BINDING_CODE]),
+    ],
+)
+def test_local_documents_take_precedence_over_the_primary(registered_pair, content, expected):
+    primary, linked = registered_pair
+    (linked / _INTEGRATION).write_text(content, encoding="utf-8")
+    if not expected:
+        (primary / _INTEGRATION).write_text("integrations: [", encoding="utf-8")
+    assert [f.code for f in check_planfile_github_sync(linked)] == expected
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        ("other-repository", BINDING_CODE), ("enqueue-disabled", ENQUEUE_CODE),
+        ("malformed", BINDING_CODE), ("conflict", BINDING_CODE),
+        ("oversize", BINDING_CODE), ("symlink", BINDING_CODE),
+        ("foreign-backlink", BINDING_CODE), ("foreign-common", BINDING_CODE),
+        ("symlink-admin", BINDING_CODE), ("local-symlink", BINDING_CODE),
+        ("duplicate-key", BINDING_CODE), ("primary-override", BINDING_CODE),
+        ("local-override", BINDING_CODE), ("linked-config", BINDING_CODE),
+        ("primary-hardlink", BINDING_CODE), ("mixed-local", BINDING_CODE),
+    ],
+)
+def test_shared_binding_rejects_unsafe_or_conflicting_evidence(registered_pair, change, code, monkeypatch):
+    primary, linked = registered_pair
+    path = primary / _INTEGRATION
+    admin = primary / ".git/worktrees" / linked.name
+    # Keep a known GitHub destination even for intentionally broken Git metadata.
+    monkeypatch.setattr("wellman.planfile_sync_check.origin_slug", lambda root: "owner/repo")
+    if change == "other-repository":
+        path.write_text(_SHARED_BINDING.replace("owner/repo", "owner/other"))
+    elif change == "enqueue-disabled":
+        path.write_text(_SHARED_BINDING.replace("true", "false"))
+    elif change == "malformed":
+        path.write_text("integrations: [")
+    elif change == "conflict":
+        (primary / ".planfile/github.planfile.yaml").write_text(_SHARED_BINDING.replace("owner/repo", "owner/other"))
+    elif change == "oversize":
+        path.write_text(_SHARED_BINDING + "#" * 1_048_576)
+    elif change == "symlink":
+        external = primary.parent / "other.yaml"
+        path.rename(external)
+        path.symlink_to(external)
+    elif change == "local-symlink":
+        (linked / _INTEGRATION).symlink_to(path)
+    elif change == "duplicate-key":
+        path.write_text(_SHARED_BINDING.replace("repo:", "repo: owner/other\n    repo:"))
+    elif change in ("primary-override", "local-override"):
+        target = primary if change == "primary-override" else linked
+        (target / "github.planfile.yaml").write_text(_SHARED_BINDING.replace("owner/repo", "owner/other"))
+    elif change == "linked-config":
+        config = linked / ".planfile/config.yaml"
+        config.unlink()
+        config.symlink_to(primary / ".planfile/config.yaml")
+    elif change == "primary-hardlink":
+        import os
+
+        os.link(path, primary.parent / "another.yaml")
+    elif change == "mixed-local":
+        (linked / _INTEGRATION).write_text(_SHARED_BINDING)
+        (linked / ".planfile/github.planfile.yaml").write_text(_SHARED_BINDING.replace("owner/repo", "owner/other"))
+    elif change == "foreign-backlink":
+        (admin / "gitdir").write_text(f"{primary}/.git\n")
+    elif change == "foreign-common":
+        (admin / "commondir").write_text("../../../another/.git\n")
+    elif change == "symlink-admin":
+        external = primary.parent / "admin"
+        admin.rename(external)
+        admin.symlink_to(external, target_is_directory=True)
+    assert [finding.code for finding in check_planfile_github_sync(linked)] == [code]
+
+
+def test_similar_directory_without_git_registration_cannot_inherit_a_binding(tmp_path, monkeypatch):
+    monkeypatch.setattr("wellman.planfile_sync_check.origin_slug", lambda root: "owner/repo")
+    _planfile_store(tmp_path, _SHARED_BINDING)
+    unregistered = tmp_path / ".worktrees/ticket-023--check-binding"
+    _planfile_store(unregistered)
+    assert [f.code for f in check_planfile_github_sync(unregistered)] == [BINDING_CODE]

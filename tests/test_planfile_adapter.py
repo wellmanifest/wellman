@@ -16,8 +16,8 @@ def test_qualified_versions_are_accepted(monkeypatch, version):
     assert ticket.__name__ == "Ticket" and store.__name__ == "Store"
 
 
-# 0.1.131 and 0.1.135 were published but their exports were not qualified.
-@pytest.mark.parametrize("version", ["0.1.131", "0.1.135", "0.1.999", "0.2.0", "", None])
+# 0.1.131, 0.1.135, and 0.1.140 were published but their exports were not qualified.
+@pytest.mark.parametrize("version", ["0.1.131", "0.1.135", "0.1.140", "0.1.999", "0.2.0", "", None])
 def test_unqualified_versions_are_refused(monkeypatch, version):
     monkeypatch.setattr(planfile, "__version__", version)
     with pytest.raises(ContractError, match="Unsupported Planfile adapter version"):

@@ -1,0 +1,82 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-268",
+  "summary": "Accept Planfile 0.1.141 and 0.1.142 in planfile_adapter (PLF-44829)",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P1",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-268/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/planfile_adapter.py",
+    "tests/test_planfile_adapter.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "b63310598c9fe6e2e56804f945792c52a1573974",
+    "targetBranch": "main",
+    "outcome": "wellman.planfile_adapter accepts Planfile 0.1.141 and 0.1.142 alongside previously qualified versions while continuing to refuse unqualified versions including 0.1.140.",
+    "nonGoals": [
+      "No release of Wellman.",
+      "Do not modify live Planfile services, check-wellman.py, or the untracked file in the primary checkout."
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add 0.1.141 and 0.1.142 to SUPPORTED_PLANFILE_VERSIONS only in src/wellman/planfile_adapter.py and add 0.1.140 to the refused-version parametrization in tests/test_planfile_adapter.py.",
+      "components": [
+        {
+          "name": "planfile-adapter",
+          "paths": [
+            "src/wellman/planfile_adapter.py",
+            "tests/test_planfile_adapter.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_planfile_adapter.py tests/test_fleet.py tests/test_ssot_backlog.py tests/test_planfile_sync_check.py",
+          "python -m pytest -q tests"
+        ],
+        "evidence": "The export tests and full Wellman test suite pass against the local Planfile 0.1.142 checkout on PYTHONPATH, and the full suite also passes without optional Planfile installed."
+      },
+      {
+        "criterion": "AC-02",
+        "commands": [
+          "python -m pytest -q tests/test_planfile_adapter.py"
+        ],
+        "evidence": "Unqualified versions including 0.1.131, 0.1.135, and 0.1.140 remain refused and supported versions are declared only in planfile_adapter.py."
+      }
+    ]
+  }
+}

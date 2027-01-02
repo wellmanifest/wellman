@@ -10,7 +10,7 @@ from typing import Iterable
 
 from wellman.selection_contracts import ContractError
 
-SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127", "0.1.129", "0.1.132", "0.1.133", "0.1.134", "0.1.136", "0.1.137", "0.1.138", "0.1.139")
+SUPPORTED_PLANFILE_VERSIONS = ("0.1.126", "0.1.127", "0.1.129", "0.1.132", "0.1.133", "0.1.134", "0.1.136", "0.1.137", "0.1.138", "0.1.139", "0.1.141", "0.1.142")
 
 
 def load_planfile_adapter(capabilities: Iterable[str]):

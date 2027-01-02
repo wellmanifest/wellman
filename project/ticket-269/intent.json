@@ -1,0 +1,73 @@
+{
+  "schema": "new-project.intent/v3",
+  "ticket": "ticket-269",
+  "summary": "Mark wellmanifest/python verified in validator.py (PLF-44830)",
+  "workstream": "application",
+  "classification": {
+    "kind": "BUG",
+    "priority": "P2",
+    "origin": "requested"
+  },
+  "allowedPaths": [
+    "project/ticket-269/**",
+    "TODO.md",
+    "project/TICKETS.md",
+    "src/wellman/validator.py",
+    "tests/test_requirements_check.py"
+  ],
+  "forbiddenPaths": [
+    "project/ticket-*/user-*.md"
+  ],
+  "stacks": [],
+  "dependsOn": [],
+  "conflictsWith": [],
+  "integrationTicket": null,
+  "delivery": {
+    "acceptedBaseSha": "fe48cfd9e58569eb9b1450a61d5173c55c281e77",
+    "targetBranch": "main",
+    "outcome": "validate_required_standards() recognizes wellmanifest/python as checked by ConformanceRunner.check_python, eliminating false GOV-REQUIREMENT-UNVERIFIED warnings.",
+    "nonGoals": [
+      "Do not modify check_python_pack() or weaken PYTHON-DIST-001/PYTHON-GOAL-001 checks."
+    ],
+    "complexity": "XS",
+    "estimatedMinutes": 10,
+    "budgets": {
+      "maxImplementationFiles": 2,
+      "maxAffectedComponents": 1,
+      "maxPublicInterfaceChanges": 0,
+      "maxRuntimeDependencies": 0
+    },
+    "architecture": {
+      "status": "accepted",
+      "decision": "Add wellmanifest/python to the checked set in Validator.validate_required_standards() and add a regression test verifying GOV-REQUIREMENT-UNVERIFIED is absent while ConformanceRunner still emits PYTHON-DIST-001 when pyproject.toml is missing.",
+      "components": [
+        {
+          "name": "requirements-validator",
+          "paths": [
+            "src/wellman/validator.py",
+            "tests/test_requirements_check.py"
+          ]
+        }
+      ],
+      "responsibilityChanges": false,
+      "interfaceChanges": [],
+      "dataChanges": [],
+      "ui": {
+        "impact": "none",
+        "states": [],
+        "evidence": []
+      },
+      "rollback": "Revert the commit."
+    },
+    "runtimeDependencies": [],
+    "validation": [
+      {
+        "criterion": "AC-01",
+        "commands": [
+          "python -m pytest -q tests/test_requirements_check.py tests/test_validator.py tests/test_python_pack_checker.py tests/test_runner.py"
+        ],
+        "evidence": "All requirements, validator, python pack checker, and runner tests pass with wellmanifest/python recognized as checked and PYTHON-DIST-001 still emitted by ConformanceRunner when pyproject.toml is missing."
+      }
+    ]
+  }
+}

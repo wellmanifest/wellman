@@ -131,3 +131,12 @@ def test_local_ci_adopted_deployment_and_poa_are_not_flagged_unverified(reposito
     assert "GOV-REQUIREMENT-UNVERIFIED" not in found
     runner_codes = {f.code: f for f in ConformanceRunner(repository).run_all()}
     assert "GOV-SEMVER-MISSING" in runner_codes
+
+
+def test_wellmanifest_python_is_not_flagged_unverified(repository):
+    from wellman.runner import ConformanceRunner
+    require(repository, "wellmanifest/python")
+    found = codes(repository)
+    assert "GOV-REQUIREMENT-UNVERIFIED" not in found
+    runner_codes = {f.code: f for f in ConformanceRunner(repository).run_all()}
+    assert "PYTHON-DIST-001" in runner_codes

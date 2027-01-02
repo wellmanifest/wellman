@@ -514,6 +514,7 @@ class StandardsValidator:
             "wellmanifest/hostguard",
             "wellmanifest/cache",
             "wellmanifest/plesk",
+            "wellmanifest/python",
         }
         if has_lock or has_local_ci:
             checked.update({
